@@ -1545,7 +1545,7 @@ export class Game {
     let use = "";
     const alN = this.nearAltar();
     if (e.state === "alive" && e.carry && alN >= 0) use = `祈る<br><small>長押し5秒</small>`;
-    else if (e.state === "alive") use = mate ? `起こす<br><small>長押し</small>` : box && !box.open ? "開ける" : this.hoverItem ? "取る" : db ? "デス<br>ボックス" : "";
+    else if (e.state === "alive") use = mate ? `起こす<br><small>長押し</small>` : box && !box.open ? "開ける" : this.hoverItem ? "取る" : db ? "デス<br>ボックス" : !e.zip && this.zipNear() ? "乗る" : "";
     $("bUse").classList.toggle("hide", !use); if (use) $("bUse").querySelector(".t").innerHTML = use;
     $("bDrop").classList.toggle("hide", e.state !== "ship" || sim.ship.t < sim.ship.dur * 0.06);
     // 右上の下
@@ -2119,7 +2119,7 @@ export class Game {
       }
     }
     // ジップラインの案内
-    if (this.zipNear()) { g.font = "800 14px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#ffb35a"; const s = "ジップライン: 使うボタン(E)で乗る"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
+    if (!this.me.zip && this.zipNear()) { g.font = "800 14px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#ffb35a"; const s = "ジップライン: 「乗る」ボタンで乗る"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
     else if (me.zip) { g.font = "800 13px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#fff"; const s = "ジャンプで降りる"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
   }
   overlay(labels, W, H) {
