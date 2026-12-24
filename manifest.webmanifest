@@ -1,0 +1,1 @@
+{"name": "剣と魔法のバトルロワイヤル", "short_name": "剣と魔法BR", "start_url": "./", "scope": "./", "display": "fullscreen", "orientation": "landscape", "background_color": "#0c0a14", "theme_color": "#0c0a14", "icons": [{"src": "img/icon180.png", "sizes": "180x180", "type": "image/png"}, {"src": "img/icon512.png", "sizes": "512x512", "type": "image/png"}]}
