@@ -354,7 +354,6 @@ export class Game {
     if (al >= 0 && e.carry) { if (down) { this.send({ t: "pray", a: al }); this.praying = { a: al, t: 0 }; } return; }
     const d = this.near(this.sim.dboxes, 2.8);
     if (d) { this.openDbox(d); return; }
-    this.grabZip();
   }
   // 近くのロープ(手の届く所)
   zipNear() {
@@ -692,6 +691,9 @@ export class Game {
     }
     inp.mx = mx; inp.mz = mz;
     inp.hold = this.jumpHold || this.keys.has(" ");   // 壁登り・段差: ジャンプを押している時だけ(近づくだけでは登らない)
+    // ジップライン(マイクラ版 traverse.js と同じ): ジャンプして空中にいる時に、線のそばでもう一度ジャンプするとつかまる(地面からのジャンプではつかまない)
+    this.airT = e.onG ? 0 : (this.airT || 0) + dt;
+    if (inp.jump && !e.zip && e.state === "alive" && this.airT > 0.2 && this.grabZip()) inp.jump = false;
     // 向き: 動いている時はカメラの向き
     if (e.act === "bow" || this.charging || this.atkHold || e.lock > 0) { /* aimMe で決めた向き */ }
     inp.yaw = this.camYaw;
@@ -1545,7 +1547,7 @@ export class Game {
     let use = "";
     const alN = this.nearAltar();
     if (e.state === "alive" && e.carry && alN >= 0) use = `祈る<br><small>長押し5秒</small>`;
-    else if (e.state === "alive") use = mate ? `起こす<br><small>長押し</small>` : box && !box.open ? "開ける" : this.hoverItem ? "取る" : db ? "デス<br>ボックス" : !e.zip && this.zipNear() ? "乗る" : "";
+    else if (e.state === "alive") use = mate ? `起こす<br><small>長押し</small>` : box && !box.open ? "開ける" : this.hoverItem ? "取る" : db ? "デス<br>ボックス" : "";
     $("bUse").classList.toggle("hide", !use); if (use) $("bUse").querySelector(".t").innerHTML = use;
     $("bDrop").classList.toggle("hide", e.state !== "ship" || sim.ship.t < sim.ship.dur * 0.06);
     // 右上の下
@@ -2119,7 +2121,7 @@ export class Game {
       }
     }
     // ジップラインの案内
-    if (!this.me.zip && this.zipNear()) { g.font = "800 14px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#ffb35a"; const s = "ジップライン: 「乗る」ボタンで乗る"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
+    if (!this.me.zip && this.zipNear()) { g.font = "800 14px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#ffb35a"; const s = this.airT > 0.2 ? "もう一度ジャンプでつかまる" : "ジップライン: ジャンプ → 空中でもう一度ジャンプ"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
     else if (me.zip) { g.font = "800 13px 'Zen Maru Gothic',sans-serif"; g.textAlign = "center"; g.lineWidth = 3; g.strokeStyle = "rgba(0,0,0,.7)"; g.fillStyle = "#fff"; const s = "ジャンプで降りる"; g.strokeText(s, cx, cy + 56); g.fillText(s, cx, cy + 56); }
   }
   overlay(labels, W, H) {

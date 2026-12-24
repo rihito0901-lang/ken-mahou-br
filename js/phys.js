@@ -18,7 +18,7 @@ export function move(world, e, inp, dt) {
       e.zip.t += e.zip.dir * sp * dt / Z.len;
       const t = Math.min(1, Math.max(0, e.zip.t));
       const dx = (Z.bx - Z.ax) / Z.len * e.zip.dir, dy = (Z.by - Z.ay) / Z.len * e.zip.dir, dz = (Z.bz - Z.az) / Z.len * e.zip.dir;
-      if (e.zip.t <= 0 || e.zip.t >= 1 || (inp.jump && e.zip.age > 0.3)) {
+      if (e.zip.t <= 0 || e.zip.t >= 1 || (inp.jump && e.zip.age > 1.0)) { // マイクラ版: つかまってすぐ(1秒)のジャンプでは降りない
         e.vx = dx * sp * 0.7; e.vz = dz * sp * 0.7; e.vy = inp.jump ? 7 : Math.max(0, dy * sp * 0.5);
         e.zip = null; e.zipCd = 0.6; e.onG = false;
         return;
