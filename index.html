@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>剣と魔法のバトルロワイヤル</title>
+<meta name="claude:search" content="和風の浮島マップで戦うアニメ調の3Dバトルロワイヤル。侍・忍者・魔法弓兵・聖女のジョブを選び、3人部隊でBotやオンラインの仲間と最後の1部隊を目指す。箱の上に浮かぶアイテムを選んで拾い、縮むアンチから逃げながら技と必殺技で戦う。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&family=Shippori+Mincho+B1:wght@800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--ink:#fff;--sub:#d8d2ee;--acc:#ff6a8a;--gold:#ffd36a;--panel:rgba(24,18,40,.78);--line:rgba(255,255,255,.18)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+html,body,canvas,svg,#hud,#hud *{-webkit-user-select:none!important;user-select:none!important;-webkit-touch-callout:none!important}
+html,body{margin:0;height:100%;overflow:hidden;background:#140f22;color:var(--ink);font:15px/1.4 "Zen Maru Gothic",system-ui,sans-serif;touch-action:none}
+canvas{display:block}
+#cv,#ov{position:fixed;inset:0;width:100%;height:100%}
+#ov{pointer-events:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<canvas id="ov"></canvas>
+
+<!-- ロビー -->
+<style>
+#lobby{position:fixed;inset:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);padding:max(16px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));gap:16px;pointer-events:none}
+#lobby>*{pointer-events:auto}
+.title{align-self:start;font:800 clamp(30px,5.4vw,54px)/1.05 "Shippori Mincho B1",serif;text-shadow:0 3px 0 #6a2a5a,0 0 24px rgba(255,120,170,.5);letter-spacing:.02em}
+.title small{display:block;font:700 15px "Zen Maru Gothic";letter-spacing:.08em;color:var(--sub);text-shadow:none;margin-top:8px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);overflow:auto;max-height:100%}
+.card h2{margin:0 0 10px;font-size:17px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.lbl{font-size:13px;color:var(--sub);width:100%}
+input[type=text]{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(0,0,0,.35);color:#fff;user-select:text;-webkit-user-select:text}
+.sw{width:34px;height:34px;border-radius:50%;border:3px solid transparent;box-shadow:0 0 0 1px rgba(255,255,255,.3) inset}
+.sw.on{border-color:#fff}
+.big{display:block;width:100%;padding:14px;border-radius:14px;font-weight:900;font-size:17px;margin-top:8px;background:linear-gradient(180deg,#ff7a9a,#e0466e);box-shadow:0 4px 0 #8a2444}
+.big.b2{background:linear-gradient(180deg,#7a8aff,#5a5ae0);box-shadow:0 4px 0 #2e2e8a}
+.big.b3{background:rgba(255,255,255,.12);box-shadow:none;font-weight:700}
+.big:disabled{opacity:.45}
+.rooms{display:grid;gap:8px;margin-top:8px}
+.rooms button{display:flex;justify-content:space-between;padding:12px;border-radius:12px;background:rgba(255,255,255,.1);text-align:left}
+.note{font-size:13px;color:var(--sub);margin-top:10px}
+@media(max-width:760px){#lobby{grid-template-columns:minmax(0,1fr) minmax(0,340px)}.title{font-size:28px}}
+/* ロビー(Apex風): 上のタブ・左下のモードと出撃ボタン・右のパネル・まん中にキャラ */
+#lobby{display:block;padding:0}
+#lobby::before{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(6,6,12,.78),rgba(6,6,12,0) 34%,rgba(6,6,12,0) 62%,rgba(6,6,12,.7)),linear-gradient(0deg,rgba(6,6,12,.75),rgba(6,6,12,0) 30%),linear-gradient(180deg,rgba(6,6,12,.7),rgba(6,6,12,0) 18%)}
+#ltop{position:absolute;left:max(14px,env(safe-area-inset-left));right:max(14px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));display:flex;align-items:center;gap:18px;height:40px}
+#ltop .logo{font:900 12px/1.05 system-ui;letter-spacing:.06em;color:#d8d4e4;text-transform:uppercase}#ltop .logo b{display:block;font:900 17px/1.05 "Shippori Mincho B1",serif;color:#fff;letter-spacing:.02em;text-shadow:0 0 12px rgba(218,41,42,.6)}
+#ltop .tabs{display:flex;gap:2px;margin:0 auto}
+#ltop .tabs button{font:900 14px system-ui;letter-spacing:.12em;color:#a8a4b8;padding:8px 18px;border-bottom:3px solid transparent}
+#ltop .tabs button.on{color:#fff;border-bottom-color:#da292a;text-shadow:0 0 10px rgba(255,255,255,.4)}
+#ltop .rk{font:800 12px system-ui;color:#e8e4f0;background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.18);padding:6px 12px;clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%);white-space:nowrap;max-width:44vw;overflow:hidden;text-overflow:ellipsis}
+#lplay{position:absolute;left:max(14px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));width:min(300px,36vw);display:grid;gap:8px}
+#modeCard{position:relative;background:linear-gradient(135deg,rgba(40,24,30,.92),rgba(16,14,22,.92));border-left:4px solid #da292a;padding:10px 12px 10px 14px;clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+#modeCard small{font:800 10px system-ui;letter-spacing:.2em;color:#da5a5a}
+#modeCard>b{display:block;font:900 20px/1.15 system-ui;letter-spacing:.04em;color:#fff}
+#modeCard .mrow{display:grid;grid-template-columns:1.4fr 1fr;gap:6px;margin-top:6px}
+#modeCard .mrow button{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);padding:6px 8px;font:700 11px/1.25 system-ui;color:#cfcbe0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modeCard .mrow button b{color:#fff;font-weight:900}
+.ready{display:grid;justify-items:center;width:100%;padding:11px 10px 9px;background:linear-gradient(180deg,#ffe45a,#f2b81e);color:#1a1408;box-shadow:0 0 0 2px rgba(0,0,0,.4) inset,0 6px 24px rgba(242,184,30,.35);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);transition:transform .08s}
+.ready span{font:900 24px/1 system-ui;letter-spacing:.22em}.ready small{font:800 10px system-ui;letter-spacing:.14em;opacity:.7;margin-top:3px}
+.ready:active{transform:scale(.97)}
+#squad{position:absolute;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:6px;pointer-events:none}
+#squad div{font:800 11px system-ui;color:#fff;background:rgba(0,0,0,.5);border-top:2px solid #da292a;padding:4px 10px;white-space:nowrap}#squad div.bot{border-top-color:#777;color:#bbb}
+#lcard{position:absolute;right:max(14px,env(safe-area-inset-right));top:calc(max(8px,env(safe-area-inset-top)) + 50px);bottom:max(12px,env(safe-area-inset-bottom));width:min(300px,36vw);border-radius:0;background:linear-gradient(180deg,rgba(18,16,26,.9),rgba(12,10,18,.88));border:1px solid rgba(255,255,255,.1);border-top:3px solid #da292a;padding:12px}
+#lcard .mode{display:grid;gap:6px;padding:8px 10px;margin-bottom:8px;background:rgba(255,255,255,.04);border-left:3px solid #5a5470}
+#lcard .mode b{font:900 15px system-ui;letter-spacing:.06em}#lcard .mode small{font:700 10px system-ui;color:#a8a4b8;margin-left:8px}
+#lcard .mode .big{margin:0;padding:8px;font-size:13px;border-radius:0;box-shadow:none;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+#lcard .mode .row2{display:grid;grid-template-columns:1.3fr 1fr;gap:6px}
+#lcard .big{border-radius:0;box-shadow:none}#lcard .big:not(.b3){background:linear-gradient(180deg,#d83434,#a81e22)}#lcard .big.b3{background:#2a2832;border:1px solid rgba(255,255,255,.12)}#lcard .rooms button{border-radius:0;background:rgba(255,255,255,.06);border-left:3px solid #da292a}#lcard input[type=text]{border-radius:0}
+#lmain:not(.hide){display:block!important}
+@media (max-height:520px){#ltop{height:34px}#ltop .tabs button{padding:6px 12px;font-size:13px}#lcard{top:calc(max(8px,env(safe-area-inset-top)) + 42px);padding:9px}.ready span{font-size:20px}#modeCard>b{font-size:17px}#lcard .mode{padding:6px 8px;margin-bottom:6px}}
+</style>
+<div id="lobby">
+  <div id="ltop">
+    <div class="logo">剣と魔法の<b>バトルロワイヤル</b></div>
+    <div class="tabs"><button class="on" data-tab="play">プレイ</button><button data-tab="chara">キャラ</button><button id="bHow">遊び方</button></div>
+    <div id="subT" class="rk"></div>
+  </div>
+  <div id="lplay">
+    <div id="modeCard">
+      <small>モード</small>
+      <b id="modeName">バトルロワイヤル</b>
+      <div class="mrow"><button id="bMap">マップ</button><button id="bSize">部隊</button></div>
+    </div>
+    <button id="bSolo" class="ready"><span>出撃する</span><small>Botと 60人</small></button>
+  </div>
+  <div id="squad"></div>
+  <div class="card" id="lcard">
+    <div id="lmain">
+      <div class="tabp" data-tab="play">
+        <div class="mode"><div><b>闘技場</b><small>3対3・先に3勝</small></div><div class="row2"><button class="big b3" id="bArenaMap">闘技場: ランダム</button><button class="big" id="bArena">遊ぶ</button></div></div>
+        <div class="mode"><div><b>練習場</b><small>的・アイテム棚</small></div><button class="big b2" id="bPracGo">入る</button></div>
+        <div class="mode on"><div><b>オンライン</b><small>友だちと部屋で</small></div><button class="big b2" id="bHost" disabled>部屋を作る</button></div>
+        <div id="roomBox"><div class="note" id="netNote">オンラインにつないでいます…</div><div class="rooms" id="rooms"></div></div>
+      </div>
+      <div class="tabp hide" data-tab="chara">
+        <div class="row"><span class="lbl">名前</span><input type="text" id="nm" maxlength="10" placeholder="なまえ"></div>
+        <div class="row" id="hairs"><span class="lbl">髪の色</span></div>
+        <div class="row" id="eyes"><span class="lbl">目の色</span></div>
+      </div>
+    </div>
+    <div id="lroom" class="hide">
+      <h2 id="rTitle">部屋</h2>
+      <div class="rooms" id="members"></div>
+      <div class="note" id="rNote"></div>
+      <button class="big" id="bStart">試合を始める(空きはBot)</button>
+      <button class="big b3" id="bLeave">ロビーへもどる</button>
+    </div>
+    <div id="lhow" class="hide">
+      <h2>遊び方</h2>
+      <div class="note" style="font-size:14px;color:#fff;line-height:1.6">
+      飛空船から「降下」で飛び降りて、滑空して着地。<br>
+      箱を開けると中身が箱の上に浮かぶので、欲しい物をタップして取る。<br>
+      「武器の素」を集めると武器が 木→石→鉄→金剛→神威 と強くなる。<br>
+      守りの障壁は、与えたダメージで 白→青→紫→赤 に進化。<br>
+      青いアンチの外にいると体力が減る。最後の1部隊が勝ち。<br>
+      倒れても部隊の仲間が「起こす」(5秒)で復活できる。奈落に落ちたら脱落。<br><br>
+      <b>スマホ</b>: 左で移動・右で見回し・ボタンで攻撃/技<br>
+      <b>PC</b>: WASD 移動 / マウス 見回し(画面をクリック) / 左クリック 攻撃(弓は長押し) / スペース ジャンプ / Q 武器の技 / E 技① / R 技② / X 必殺技 / F 開ける・取る・起こす / C ピン(種類を選ぶ) / B バッグ / V 一人称・三人称 / T ツリー / M マップ / 1 体力回復 / 2 障壁回復 / 3 薬 / 4 雫
+      </div>
+      <button class="big b3" id="bHowBack">もどる</button>
+    </div>
+  </div>
+</div>
+
+<!-- ジョブ選択(Apexのレジェンド選択の形) -->
+<style>
+#jobsel{position:fixed;inset:0;pointer-events:none;overflow:hidden;font-family:"Zen Maru Gothic",sans-serif}
+#jobsel>*{pointer-events:auto}
+#jsBg{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 34% 60% at 27% 58%,transparent 0 55%,rgba(10,6,20,.55) 85%),linear-gradient(90deg,rgba(10,6,20,.15) 0 40%,rgba(10,6,20,.82) 58%,rgba(10,6,20,.92));}
+#jsBg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,6,20,.7),transparent 18%,transparent 62%,rgba(10,6,20,.92));}
+#jsTop{position:absolute;left:max(12px,env(safe-area-inset-left));right:12px;top:max(8px,env(safe-area-inset-top));display:flex;align-items:flex-start;gap:14px;pointer-events:none}
+#jsTitle{font:900 13px "Zen Maru Gothic";letter-spacing:.25em;color:#cfc8e4;opacity:.8;padding-top:4px}
+#jsSquad{display:flex;gap:6px}
+.sq{width:104px;height:42px;border-radius:6px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);display:flex;align-items:center;gap:6px;padding:3px;overflow:hidden;clip-path:polygon(0 0,100% 0,94% 100%,0 100%)}
+.sq img,.sq .ph{width:34px;height:34px;border-radius:4px;object-fit:cover;background:#2a2438}
+.sq>div{min-width:0}.sq b{display:block;font-size:11px;color:#fff;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sq span{font-size:9px;color:#a9a2c0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.sq.ok{border-color:#ffd36a;background:rgba(255,211,106,.14)}
+#jtimer{margin-left:auto;font:900 26px "Zen Maru Gothic";color:#fff;text-shadow:0 2px 8px rgba(0,0,0,.6);min-width:40px;text-align:right}
+#jsName{position:absolute;left:max(14px,env(safe-area-inset-left));top:22%;pointer-events:none;max-width:34%}
+#jsName .role{display:inline-flex;align-items:center;gap:6px;font-weight:900;font-size:12px;letter-spacing:.1em;padding:3px 10px;border-radius:3px;color:#fff}
+#jsName h1{margin:4px 0 0;font:900 44px/1 "Shippori Mincho B1",serif;color:#fff;text-shadow:0 3px 0 rgba(0,0,0,.35),0 0 24px rgba(0,0,0,.4);letter-spacing:.04em;white-space:nowrap}
+#jsName .sub{font-size:11px;color:#e8e2f6;margin-top:4px;text-shadow:0 1px 3px #000}
+#jsInfo{position:absolute;right:max(12px,env(safe-area-inset-right));top:58px;width:44%;max-width:460px;display:flex;flex-direction:column;gap:6px}
+.ab{display:flex;gap:9px;align-items:flex-start;background:linear-gradient(90deg,rgba(255,255,255,.09),rgba(255,255,255,.03));border-left:3px solid var(--jc,#ffd36a);padding:6px 8px;border-radius:2px}
+.ab i{flex:0 0 36px;height:36px;border-radius:6px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:17px;color:#fff;background:rgba(0,0,0,.35);border:2px solid var(--jc,#ffd36a)}
+.ab.ult i{border-radius:50%;box-shadow:0 0 10px var(--jc)}
+.ab div{min-width:0}.ab small{font-size:9px;letter-spacing:.15em;color:#a9a2c0;display:block}.ab b{font-size:13px;color:#fff;display:block}.ab p{margin:1px 0 0;font-size:10.5px;line-height:1.35;color:#d6d0e8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.chips{display:flex;flex-wrap:wrap;gap:4px}.chips span{font-size:10px;padding:2px 7px;border-radius:10px;background:rgba(255,255,255,.08);color:#e2dcf2;border:1px solid rgba(255,255,255,.12)}
+#jsBottom{position:absolute;left:max(10px,env(safe-area-inset-left));right:max(10px,env(safe-area-inset-right));bottom:max(8px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;gap:10px}
+#jobs{display:flex;gap:10px;overflow-x:auto;padding:4px 2px;flex:1;touch-action:pan-x;scrollbar-width:none}
+#jobs::-webkit-scrollbar{display:none}
+.rg{display:flex;flex-direction:column;gap:3px}.rg>small{font-size:9px;font-weight:900;letter-spacing:.12em;color:#a9a2c0;padding-left:2px;white-space:nowrap}
+.rg>div{display:flex;gap:4px}
+.pt{position:relative;width:54px;height:62px;padding:0;border:none;border-radius:4px;overflow:hidden;background:#2a2438;clip-path:polygon(0 0,100% 0,100% 88%,88% 100%,0 100%);transition:transform .12s}
+.pt img{width:100%;height:100%;object-fit:cover;display:block}
+.pt b{position:absolute;left:0;right:0;bottom:0;font-size:9.5px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.85));padding:8px 2px 2px;text-align:center;white-space:nowrap}
+.pt::after{content:"";position:absolute;inset:0;border:2px solid transparent;border-radius:4px}
+.pt.on{transform:translateY(-4px)}.pt.on::after{border-color:#ffd36a;box-shadow:inset 0 0 12px rgba(255,211,106,.6)}
+.pt.taken{filter:grayscale(1) brightness(.45)}.pt.taken::before{content:"選択済み";position:absolute;inset:0;display:grid;place-items:center;font-size:9px;color:#fff;z-index:1}
+#bJob{flex:0 0 auto;min-width:150px;height:52px;border:none;font:900 17px "Zen Maru Gothic";letter-spacing:.12em;color:#1a1024;background:linear-gradient(180deg,#ffe08a,#ffb648);clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);box-shadow:0 0 20px rgba(255,190,80,.35)}
+#bJob:disabled{background:linear-gradient(180deg,#8a84a0,#5a5470);color:#fff}
+#jdesc{display:none}
+@media(max-height:420px){#jsName h1{font-size:34px}#jsInfo{top:52px;gap:4px}.ab{padding:4px 7px}.ab i{flex-basis:30px;height:30px;font-size:14px}.ab p{-webkit-line-clamp:2;font-size:10px}.pt{width:46px;height:54px}#bJob{height:46px;min-width:126px;font-size:15px}.sq{width:92px;height:36px}.sq img,.sq .ph{width:28px;height:28px}}
+@media(max-aspect-ratio:1/1){#jsInfo{width:auto;left:12px;top:auto;bottom:150px}#jsName{top:60px;max-width:none}}
+</style>
+<div id="jobsel" class="hide">
+  <div id="jsBg"></div>
+  <div id="jsTop"><div id="jsTitle">ジョブ選択</div><div id="jsSquad"></div><div id="jtimer"></div></div>
+  <div id="jsName"></div>
+  <div id="jsInfo"></div>
+  <div id="jsBottom"><div id="jobs"></div><button id="bJob">決定</button></div>
+  <div id="jdesc"></div>
+</div>
+
+<!-- 試合の画面 -->
+<style>
+#hud{position:fixed;inset:0;pointer-events:none;font-weight:700}
+#hud .tap{pointer-events:auto}
+#mm{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));width:min(32vw,30vh,160px);height:min(32vw,30vh,160px);border-radius:12px;box-shadow:0 0 0 2px rgba(255,255,255,.5)}
+#info{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + min(32vw,30vh,160px) + 4px);right:max(8px,env(safe-area-inset-right));text-align:right;font-size:12px;text-shadow:0 1px 2px #000,0 0 6px #000;line-height:1.4}
+#info .r{color:#9fd8ff}
+#team{position:absolute;top:max(8px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));display:grid;gap:4px;width:min(36vw,160px)}
+.tm{background:rgba(20,14,34,.6);border-radius:9px;padding:3px 7px;font-size:11px;white-space:nowrap;overflow:hidden}
+.tm .bar{height:4px;border-radius:2px;background:rgba(255,255,255,.15);margin-top:2px;overflow:hidden;display:flex}
+.tm .bar i{display:block;height:100%}
+#feed{position:absolute;top:calc(max(8px,env(safe-area-inset-top)) + 112px);left:max(8px,env(safe-area-inset-left));font-size:11px;display:grid;gap:3px;text-shadow:0 1px 2px #000;max-width:40vw}
+#feed div{background:rgba(0,0,0,.35);padding:2px 8px;border-radius:8px;justify-self:start}
+#me{position:absolute;left:50%;transform:translateX(-50%);bottom:max(8px,env(safe-area-inset-bottom));width:min(38vw,300px);text-shadow:0 1px 2px #000}
+#me .bars{display:grid;gap:3px}
+#me .b{height:8px;border-radius:4px;background:rgba(0,0,0,.45);overflow:hidden;position:relative}
+#me .b i{position:absolute;inset:0 auto 0 0;display:block}
+#me .meta{display:flex;justify-content:space-between;font-size:11px;margin-top:3px;gap:6px}
+#msg{position:absolute;left:50%;top:24%;transform:translateX(-50%);text-align:center;font:900 22px "Zen Maru Gothic";text-shadow:0 2px 0 #3a1a3a,0 0 12px #000;white-space:nowrap}
+#msg small{display:block;font-size:14px;font-weight:700}
+#toast{position:absolute;left:50%;top:36%;transform:translateX(-50%);font-size:14px;text-shadow:0 1px 3px #000;text-align:center}
+/* ボタン(右手の親指のまわり) */
+.btn{position:absolute;width:var(--s,58px);height:var(--s,58px);border-radius:50%;background:rgba(30,20,50,.55);box-shadow:0 0 0 2px rgba(255,255,255,.35) inset;display:grid;place-items:center;font-size:12px;line-height:1.1;text-align:center;overflow:hidden;--R:max(10px,env(safe-area-inset-right));--Bm:max(10px,env(safe-area-inset-bottom))}
+.btn .cd{position:absolute;inset:0;background:conic-gradient(rgba(0,0,0,.62) var(--p,0%),transparent 0);border-radius:50%}
+.btn .t{position:relative;padding:0 4px}
+.btn.off{opacity:.45}
+.btn .svgi{position:relative;width:48%;height:48%;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));z-index:2;pointer-events:none}
+.btn.ic .t{display:none}
+#bWpn.ic .t{display:block;position:absolute;bottom:5%;left:0;right:0;font-size:9px;font-weight:800;text-shadow:0 1px 2px #000}#bWpn.ic .svgi{transform:translateY(-8%)}
+#bAtk.ic .svgi,#bAtk2.ic .svgi{width:52%;height:52%}
+.btn.ready{box-shadow:0 0 0 2px var(--gold) inset,0 0 12px rgba(255,211,106,.6)}
+/* Apexモバイル風: 右下にジャンプ、その上に大きい攻撃、左に技、左上に左手の攻撃 */
+#bJmp{--s:66px;right:calc(var(--R) + 4px);bottom:var(--Bm)}
+#bAtk{--s:88px;right:calc(var(--R) + 40px);bottom:calc(var(--Bm) + 78px);font-size:15px;background:rgba(220,70,110,.55)}
+#bAtk2{--s:62px;left:calc(max(10px,env(safe-area-inset-left)) + 14px);top:38%;font-size:13px;background:rgba(220,70,110,.45)}
+#bTech{right:calc(var(--R) + 86px);bottom:calc(var(--Bm) + 4px)}
+#bS1{right:calc(var(--R) + 138px);bottom:calc(var(--Bm) + 82px)}
+#bS2{right:calc(var(--R) + 132px);bottom:calc(var(--Bm) + 150px);--s:54px}
+#bUlt{right:calc(var(--R) + 64px);bottom:calc(var(--Bm) + 176px);--s:58px}
+#bPin{right:calc(var(--R) + 4px);bottom:calc(var(--Bm) + 180px);--s:46px;font-size:11px}
+#bView{right:calc(var(--R) + 4px);bottom:calc(var(--Bm) + 232px);--s:46px;font-size:11px}
+#bUse{right:calc(var(--R) + 210px);bottom:calc(var(--Bm) + 120px);--s:68px;border-radius:16px;background:rgba(255,211,106,.38);font-size:14px}
+#bTree{left:calc(max(10px,env(safe-area-inset-left)) + 14px);top:calc(38% + 72px);--s:50px;border-radius:14px;font-size:11px}
+#bDrop{left:50%;transform:translateX(-50%);bottom:28%;--s:auto;width:auto;height:auto;padding:16px 36px;border-radius:16px;background:linear-gradient(180deg,#ff7a9a,#e0466e);font-size:20px;font-weight:900}
+#heals{position:absolute;right:calc(max(10px,env(safe-area-inset-right)) + 152px);bottom:max(8px,env(safe-area-inset-bottom));display:flex;gap:6px}
+#heals button{width:50px;height:50px;border-radius:50%;background:rgba(30,20,50,.6);box-shadow:0 0 0 1px rgba(255,255,255,.3) inset;font-size:10px;line-height:1.1;position:relative;padding:0}
+#heals button b{display:block;font-size:9px;position:absolute;left:0;right:0;bottom:4px;text-shadow:0 1px 2px #000}#heals button .iico{position:absolute;left:50%;top:6px;transform:translateX(-50%)}#heals button span{position:absolute;right:-2px;top:-3px;font:800 10px/15px system-ui;min-width:15px;padding:0 3px;border-radius:8px;background:#2a2438;border:1px solid rgba(255,255,255,.35)}#heals button span:empty{display:none}
+#heals button.off{opacity:.35}
+#me{left:calc(max(10px,env(safe-area-inset-left)) + 12px);transform:none;width:min(34vw,260px)}
+#usebar{position:absolute;left:50%;top:60%;transform:translateX(-50%);width:200px;height:10px;border-radius:5px;background:rgba(0,0,0,.5);overflow:hidden}
+#usebar i{display:block;height:100%;background:#7fe08a}
+#uselbl{position:absolute;left:50%;top:calc(60% + 14px);transform:translateX(-50%);font-size:13px;text-shadow:0 1px 2px #000}
+@media (min-height:600px){#team{width:min(44vw,190px)}.tm{font-size:12px}#feed{top:calc(max(8px,env(safe-area-inset-top)) + 140px)}}
+/* パネル */
+.panel{position:fixed;inset:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:rgba(20,14,34,.9);border-radius:18px;border:1px solid var(--line);padding:16px;overflow:auto;pointer-events:auto}
+.panel h2{margin:0 0 10px;font-size:18px}
+.x{position:absolute;right:10px;top:10px;width:44px;height:44px;border-radius:50%;background:rgba(255,255,255,.12);font-size:20px}
+#treeP{background:radial-gradient(ellipse at 50% 0%,#3a2f55,#1a1328 70%);padding:12px 12px 0}
+#treeH{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:0 52px 6px 4px;font-size:14px;white-space:nowrap}
+#treeH .slots{font-size:12px;color:#cfc8e4;white-space:nowrap;display:flex;gap:6px;align-items:center}#treeH .slots b{color:#fff;background:#2a2438;border:1px solid #5a5470;border-radius:8px;padding:2px 7px;font-weight:800}
+#treeH .pts{font-size:12px;color:var(--sub);white-space:nowrap}#treeH .pts b{color:var(--gold);font-size:20px}
+.tree{position:relative;overflow:auto;height:calc(100% - 40px);touch-action:pan-x pan-y}
+.tin{position:relative;margin:0 auto}
+.tl{position:absolute;left:0;top:0}
+/* スキルツリー(マイクラ版の形: 上にコア、列が下へのびる。アイコンはマイクラ版の物) */
+.tree{background:linear-gradient(180deg,rgba(255,255,255,.03),rgba(0,0,0,.15)),repeating-linear-gradient(90deg,transparent 0 calc(var(--cw,72px) - 1px),rgba(255,255,255,.035) calc(var(--cw,72px) - 1px) var(--cw,72px));border-radius:12px}
+.ico{display:block;background-image:url(img/icons.webp);background-repeat:no-repeat}
+.tn{position:absolute;transform:translate(-50%,0);width:68px;display:grid;justify-items:center;text-align:center;touch-action:manipulation}
+.tn .bx{position:relative;width:46px;height:46px;border-radius:12px;background:#1e1a2c;border:2px solid #4a4560;display:grid;place-items:center;box-shadow:0 2px 0 rgba(0,0,0,.4)}
+.tn .ico{width:38px;height:38px;filter:grayscale(1) brightness(.55)}
+.tn.have .ico,.tn.can .ico{filter:none}
+.tn.poor .ico{filter:grayscale(.4) brightness(.85)}
+.tn.have .bx{border-color:var(--gold);background:#3a2e18;box-shadow:0 0 10px rgba(255,211,106,.45)}
+.tn.can .bx{border-color:#7fe08a;background:#1f3424;animation:tp 1.2s infinite}
+.tn.poor .bx{border-color:#6a7a6a}
+.tn.path .bx{border-color:#7ab8ff;box-shadow:0 0 0 2px rgba(122,184,255,.5)}
+@keyframes tp{50%{box-shadow:0 0 12px rgba(127,224,138,.8)}}
+.tn.kC .bx{width:52px;height:52px;border-radius:50%;border-color:var(--gold);background:#4a2a5a}
+.tn.kU .bx{width:36px;height:36px;border-radius:9px}.tn.kU .ico{width:28px;height:28px}
+.tn.kB .bx{border-radius:50%}
+.tn.kT .bx{border-radius:50% 50% 12px 12px}
+.tn .pt{position:absolute;right:-9px;top:-8px;left:auto;width:max-content;box-sizing:border-box;min-width:19px;height:19px;padding:0 4px;border-radius:10px;background:#2a2438;border:1.5px solid #6a6480;color:#bbb;font:800 11px/16px system-ui;font-style:normal}
+.tn.can .pt{background:#2f7a3a;border-color:#9ff0a8;color:#fff}
+.tn.have .pt{background:#7a5a1a;border-color:var(--gold);color:#fff}
+.tn .sl{position:absolute;left:-7px;bottom:-6px;right:auto;width:max-content;padding:0 4px;height:17px;border-radius:8px;background:#2a5a9a;border:1.5px solid #9ccaff;color:#fff;font:800 10px/14px system-ui;font-style:normal}
+.tn span{margin-top:3px;font-size:9px;line-height:1.1;color:#d8d2ec;max-width:72px;text-shadow:0 1px 2px #000;background:rgba(10,8,18,.7);border-radius:4px;padding:1px 3px}
+.tn span small{display:block;font-size:8px;color:#e8c860}
+.tcol{position:absolute;transform:translateX(-50%);font-size:11px;font-weight:800;color:#e8c860;white-space:nowrap;background:rgba(10,8,18,.6);padding:1px 6px;border-radius:6px}
+#tinfo .path{font-size:12px;color:#cfc8e4;margin-top:4px}#tinfo .path i{font-style:normal;color:#7ab8ff}
+.btn .ico{position:absolute;inset:14%;width:72%;height:72%;border-radius:50%;opacity:.95;z-index:0}.btn .cd{z-index:1}.btn .t{z-index:2}
+.btn.hasIco .t{align-self:end;font-size:9px;line-height:1;padding:0 2px 3px;text-shadow:0 1px 2px #000,0 0 3px #000}
+#tinfo{position:sticky;left:0;bottom:0;background:rgba(14,10,26,.95);border-top:1px solid var(--line);padding:10px 12px;font-size:13px;line-height:1.5}
+#tinfo b{font-size:15px;color:var(--gold)}
+#tinfo .row2{display:flex;gap:8px;align-items:center;margin-top:6px}
+#tinfo .row2 .big{width:auto;margin:0;padding:8px 16px;font-size:14px}
+.node{border-radius:14px;padding:10px;background:rgba(255,255,255,.08);text-align:left;border:1px solid var(--line)}
+.node b{display:block;font-size:15px}
+.node .lv{display:flex;gap:4px;margin:6px 0}
+.node .lv i{width:16px;height:8px;border-radius:4px;background:rgba(255,255,255,.18)}
+.node .lv i.on{background:var(--gold)}
+.node small{font-size:11px;color:var(--sub);display:block}
+.node.can{border-color:var(--gold)}
+#fullmap{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,8,20,.6);pointer-events:auto}
+#fullmap canvas{width:min(92vw,86vh);height:min(92vw,86vh);border-radius:16px}
+#fullmap .note{position:absolute;bottom:max(14px,env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff}
+#dbox{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,340px);max-height:70vh;overflow:auto;background:rgba(20,14,34,.92);border-radius:16px;padding:12px;pointer-events:auto;border:1px solid var(--line)}
+#dbox button.it{display:flex;justify-content:space-between;width:100%;padding:11px 12px;border-radius:10px;background:rgba(255,255,255,.08);margin-top:6px}
+#result{display:grid;place-items:center;background:rgba(14,10,26,.86)}
+#bShop{--s:50px;border-radius:14px;font-size:11px;left:calc(max(10px,env(safe-area-inset-left)) + 198px);top:38%;background:linear-gradient(#ffd36a,#e0a030);color:#3a2408}
+@media (max-height:520px){#bShop{--s:44px;left:calc(max(10px,env(safe-area-inset-left)) + 182px)}}
+#shop .in{max-width:640px;margin:0 auto}
+#shop .sh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:10px}#shop .sh b{font-size:18px;color:var(--gold)}#shop .sh span{font-size:13px;opacity:.9}
+#shop .sh button{margin-left:auto;padding:6px 14px;border-radius:10px;border:0;background:#4a3e6a;color:#fff}
+#shop .sl{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#shop .sl button{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#2e2448;color:#fff;font-size:13px;text-align:left}
+#shop .sl button b{color:#ffd36a;white-space:nowrap}#shop .sl button.no{opacity:.45}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+
+#result .in{max-width:520px;width:100%;text-align:center}
+#result .place{font:800 54px "Shippori Mincho B1",serif;color:var(--gold);text-shadow:0 3px 0 #6a3a1a}
+#result .rank{margin:6px 0 8px;font-size:18px}#result .rank small{display:block;opacity:.8;font-size:12px;margin-top:2px}
+#result table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}
+#result td,#result th{padding:6px;border-bottom:1px solid var(--line)}
+</style>
+<div id="hud" class="hide">
+  <canvas id="mm" class="tap" width="340" height="340"></canvas>
+  <div id="info"></div>
+  <div id="team"></div>
+  <div id="feed"></div>
+  <div id="msg"></div>
+  <div id="toast"></div>
+  <div id="me">
+    <div class="bars">
+      <div class="b" id="shB"><i style="background:#9fd0ff"></i></div>
+      <div class="b" id="hpB"><i style="background:#7fe08a"></i></div>
+      <div class="b" id="resB" style="height:6px"><i style="background:#ffcc4a"></i></div>
+    </div>
+    <div class="meta"><span id="wpn"></span><span id="ultT"></span></div>
+  </div>
+  <div id="joy"><div id="joyK"></div><span>移動</span></div>
+  <div id="heals"></div>
+  <div id="usebar" class="hide"><i></i></div><div id="uselbl" class="hide"></div>
+  <button class="btn tap" id="bAtk"><span class="cd"></span><span class="t">攻撃</span></button>
+  <button class="btn tap" id="bJmp"><span class="t">ジャンプ</span></button>
+  <button class="btn tap" id="bTech"><span class="cd"></span><span class="t"></span></button>
+  <button class="btn tap" id="bS1"><span class="cd"></span><span class="t"></span></button>
+  <button class="btn tap" id="bS2"><span class="cd"></span><span class="t"></span></button>
+  <button class="btn tap" id="bUlt"><span class="cd"></span><span class="t"></span></button>
+  <button class="btn tap hide" id="bUse"><span class="t">開ける</span></button>
+  <button class="btn tap" id="bPin"><span class="t">ピン</span></button>
+  <button class="btn tap" id="bView"><span class="t">視点</span></button>
+  <button class="btn tap" id="bAtk2"><span class="cd"></span><span class="t">攻撃</span></button>
+  <button class="btn tap" id="bTree"><span class="t">ツリー</span></button>
+  <button class="btn tap" id="bBag"><span class="t">バッグ</span></button>
+  <button class="btn tap hide" id="bShop"><span class="t">ショップ</span></button>
+  <button class="btn tap hide" id="bDrop">降下する</button>
+  <button class="btn tap hide" id="bWpn"><span class="t">弓へ</span></button>
+  <button class="btn tap hide" id="bKd"><span class="t">盾</span></button>
+  <button class="btn tap hide" id="bSelf"><span class="t">自分で<br>起きる<br><small>長押し</small></span></button>
+  <button class="btn tap" id="bSet"><span class="t">⚙</span></button>
+  <button class="btn tap hide" id="bPrac"><span class="t">練習<br>メニュー</span></button>
+</div>
+<div id="setP" class="panel hide"></div>
+<div id="pracP" class="panel hide"></div>
+<div id="lyCover" class="hide"></div>
+<div id="lyBar" class="hide"></div>
+<div id="treeP" class="panel hide"><button class="x" id="treeX">×</button><h2 id="treeH">スキルツリー</h2><div class="tree" id="tree"></div></div>
+<div id="bagP" class="panel hide"><button class="x" id="bagX">×</button><h2>バッグ</h2><div id="bag"></div></div>
+<div id="pinW" class="hide"></div>
+<div id="fullmap" class="hide"><canvas id="fm" width="900" height="900"></canvas><div class="note" id="fmNote">マップを閉じる: タップ</div></div>
+<div id="dbox" class="hide"></div>
+<div id="result" class="panel hide"><div class="in" id="resIn"></div></div>
+<div id="shop" class="panel hide"><div class="in" id="shopIn"></div></div>
+
+<!-- 背の低い画面(スマホ横・Claudeのアプリの中) -->
+<style>
+.card,.panel,#dbox,#jobsel{touch-action:pan-y;-webkit-overflow-scrolling:touch}
+@media (max-height:520px){
+  #lobby{padding:8px 10px;gap:10px;grid-template-columns:minmax(0,1fr) minmax(0,380px)}
+  .title{font-size:26px}.title small{font-size:12px;margin-top:4px}
+  .card{padding:10px 12px;border-radius:14px}
+  .card h2{display:none}
+  .row{margin-bottom:6px;gap:5px}
+  .lbl{font-size:11px}
+  input[type=text]{padding:6px 10px;border-radius:10px}
+  .sw{width:26px;height:26px;border-width:2px}
+  #lmain{display:grid;grid-template-columns:1fr 1fr;column-gap:8px}
+  #lmain>.row,#lmain>#roomBox,#lmain>#bHow,#lmain>.row2{grid-column:1/-1}
+  .big{padding:9px 8px;font-size:14px;margin-top:4px;border-radius:12px;box-shadow:0 3px 0 #8a2444}
+  .big.b2{box-shadow:0 3px 0 #2e2e8a}
+  .note{font-size:11px;margin-top:4px}
+  .rooms button{padding:8px 10px}
+  .jdesc{font-size:11px;padding:8px 10px;line-height:1.45}
+  .job{padding:6px 8px;text-align:center}.job b{font-size:14px}.job span{display:none}
+  #jtimer{font-size:12px}
+  /* 試合のボタンを小さく */
+  #bJmp{--s:54px}
+  #bAtk{--s:72px;right:calc(var(--R) + 30px);bottom:calc(var(--Bm) + 58px)}
+  #bTech{--s:48px;right:calc(var(--R) + 66px);bottom:calc(var(--Bm) + 2px)}
+  #bS1{--s:48px;right:calc(var(--R) + 108px);bottom:calc(var(--Bm) + 62px)}
+  #bS2{--s:46px;right:calc(var(--R) + 100px);bottom:calc(var(--Bm) + 116px)}
+  #bUlt{--s:48px;right:calc(var(--R) + 46px);bottom:calc(var(--Bm) + 136px)}
+  #bUse{--s:58px;right:calc(var(--R) + 166px);bottom:calc(var(--Bm) + 100px)}
+  #bAtk2{--s:54px;top:38%}
+  #bTree{--s:44px;top:38%;left:calc(max(10px,env(safe-area-inset-left)) + 82px)}
+  #heals{right:calc(max(10px,env(safe-area-inset-right)) + 124px)}
+  #heals button{width:42px;height:42px;font-size:9px}
+  .btn{font-size:11px}
+  #team{width:min(30vw,150px)}
+  .tm{font-size:10px;padding:2px 6px}
+  #feed{top:calc(max(8px,env(safe-area-inset-top)) + 96px)}
+}
+/* アンチと残りの数は上のまん中 */
+#info{top:max(6px,env(safe-area-inset-top))!important;right:auto!important;left:50%;transform:translateX(-50%);text-align:center!important;white-space:nowrap}
+</style>
+<!-- 移動のスティック(左下) -->
+<style>
+#joy{position:absolute;left:calc(max(14px,env(safe-area-inset-left)) + 26px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 18px);width:124px;height:124px;margin:0;border-radius:50%;background:rgba(30,20,50,.35);box-shadow:0 0 0 2px rgba(255,255,255,.35) inset;pointer-events:none;transition:opacity .2s}
+#joy span{position:absolute;left:50%;top:-18px;transform:translateX(-50%);font-size:11px;color:rgba(255,255,255,.7);text-shadow:0 1px 2px #000}
+#joyK{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:rgba(255,255,255,.55);box-shadow:0 2px 6px rgba(0,0,0,.4)}
+#joy.on{background:rgba(30,20,50,.5)}
+
+@media (max-height:520px){#joy{width:108px;height:108px;left:calc(max(12px,env(safe-area-inset-left)) + 18px);bottom:calc(max(8px,env(safe-area-inset-bottom)) + 10px)}#joyK{width:46px;height:46px;margin:-23px 0 0 -23px}}
+</style>
+<!-- Apexモバイル風: 体力は下のまん中・ボタン配置の編集 -->
+<style>
+#me{left:50%!important;transform:translateX(-50%)!important;width:min(30vw,250px)!important;bottom:max(6px,env(safe-area-inset-bottom))}
+#heals{right:auto!important;left:calc(50% + min(15vw,125px) + 8px);bottom:max(6px,env(safe-area-inset-bottom))}
+@media (max-height:520px){#heals{left:calc(50% + min(15vw,125px) + 6px)}}
+#bWpn{border-radius:14px;font-size:11px}#bWpn small,#bKd small,#bSelf small{font-size:9px;opacity:.85}
+#bKd{background:rgba(90,168,255,.45);font-size:12px}#bSelf{background:rgba(255,200,68,.45);font-size:11px}
+#bSet{font-size:15px;background:rgba(30,20,50,.45)}
+#setP .in{max-width:420px;margin:0 auto;display:grid;gap:8px}
+#pracP .in{max-width:560px;margin:0 auto;display:grid;gap:6px}#pracP .big{margin-top:0}#pracP .pgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#pracP .pgrid small{display:block;font-size:10px;opacity:.8}
+#bPrac{border-radius:14px;font-size:11px;background:rgba(58,184,208,.5)}
+#lyCover{position:fixed;inset:0;z-index:60;touch-action:none;background:rgba(10,6,20,.25)}
+#lyBar{position:fixed;left:50%;top:max(6px,env(safe-area-inset-top));transform:translateX(-50%);z-index:61;display:flex;gap:6px;align-items:center;background:rgba(20,14,34,.92);padding:6px 8px;border-radius:12px;font-size:12px;white-space:nowrap}
+#lyBar button{padding:6px 10px;border-radius:9px;border:0;background:#4a3e6a;color:#fff;font-size:12px}
+#lyBar #lyDone{background:#e0466e}
+body.lyedit #hud .btn.hide{display:grid!important;opacity:.75}body.lyedit #hud #heals{opacity:.85}
+body.lyedit #hud .btn,body.lyedit #joy,body.lyedit #mm,body.lyedit #heals{outline:1px dashed rgba(255,255,255,.5)}
+body.lyedit .lysel{outline:3px solid #ffd36a!important;opacity:1!important}
+body.lyedit #hud #bDrop{display:none!important}
+</style>
+<!-- バッグ・ピンの輪・スキルスロット -->
+<style>
+#bBag{--s:50px;border-radius:14px;font-size:11px;left:calc(max(10px,env(safe-area-inset-left)) + 140px);top:38%}
+@media (max-height:520px){#bBag{--s:44px;left:calc(max(10px,env(safe-area-inset-left)) + 132px);top:38%}}
+.btn.empty{opacity:.4;background:rgba(30,20,50,.35)}
+.btn.empty .t{font-size:10px}
+#bagP{max-width:640px;margin:0 auto}
+.bagtop{display:flex;justify-content:space-between;font-size:13px;color:var(--sub);margin-bottom:8px}
+.equip{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.equip div{background:rgba(255,255,255,.07);border-radius:12px;padding:8px 10px;display:grid}
+.equip small{font-size:11px;color:var(--sub)}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px}
+.slot{border-radius:12px;padding:8px;background:rgba(255,255,255,.08);border:2px solid var(--c,#444);display:grid;gap:4px;min-height:78px;font-size:12px;align-content:start}
+.iico{display:block;flex:none;background-image:url(img/items.webp);background-repeat:no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.5))}
+.slot .sh{display:flex;gap:6px;align-items:center}.slot .sh>div{display:grid}
+.slot p{margin:0;font-size:10.5px;line-height:1.3;color:#cfc8e4}
+.equip div{grid-template-columns:auto 1fr;column-gap:6px;align-items:center}.equip div>.iico{grid-row:span 3}.equip div>small,.equip div>b{grid-column:2}
+.slot.empty{border-style:dashed;border-color:rgba(255,255,255,.2);background:transparent}
+.slot b{color:var(--c)}
+.slot .sb{display:flex;gap:4px;margin-top:auto}
+.slot button{flex:1;padding:5px 0;border-radius:8px;background:rgba(255,255,255,.14);font-size:11px}
+#pinW{position:fixed;inset:0;background:rgba(10,8,20,.35);pointer-events:auto}
+#pinW .pw{position:absolute;left:50%;top:50%;width:min(70vh,300px);height:min(70vh,300px);transform:translate(-50%,-50%);border-radius:50%;background:rgba(20,14,34,.75);box-shadow:0 0 0 2px rgba(255,255,255,.25) inset}
+#pinW .pw button{position:absolute;transform:translate(-50%,-50%);width:72px;height:56px;border-radius:14px;background:rgba(0,0,0,.35);font-size:11px;color:#fff;box-shadow:0 0 0 2px var(--c) inset;display:grid;place-items:center;line-height:1.1}
+#pinW .pw button b{font-size:18px;color:var(--c)}
+#pinW .pw .pc{left:50%;top:50%;width:64px;height:64px;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.4) inset}
+</style>
+<!-- 横向きだけ -->
+<style>
+#rotate{display:none;position:fixed;inset:0;z-index:50;background:#140f22;place-items:center;text-align:center;padding:24px;font-weight:700;font-size:18px;line-height:1.6}
+#rotate b{display:block;font-size:44px;margin-bottom:8px}
+@media (orientation:portrait) and (max-width:900px){#rotate{display:grid}}
+</style>
+<div id="rotate"><div><b>↻</b>スマホを横向きにしてください</div></div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
