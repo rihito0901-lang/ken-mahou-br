@@ -129,7 +129,7 @@ input[type=text]{width:100%;font:inherit;font-size:16px;padding:10px 12px;border
       青いアンチの外にいると体力が減る。最後の1部隊が勝ち。<br>
       倒れても部隊の仲間が「起こす」(5秒)で復活できる。奈落に落ちたら脱落。<br><br>
       <b>スマホ</b>: 左で移動・右で見回し・ボタンで攻撃/技<br>
-      <b>PC</b>: WASD 移動 / マウス 見回し(画面をクリック) / 左クリック 攻撃(弓は長押し) / スペース ジャンプ / Q 武器の技 / E 技① / R 技② / X 必殺技 / F 開ける・取る・起こす / C ピン(種類を選ぶ) / B バッグ / V 一人称・三人称 / T ツリー / M マップ / 1 体力回復 / 2 障壁回復 / 3 薬 / 4 雫
+      <span class="pcOnly"><b>PC</b>: WASD 移動 / マウス 見回し(画面をクリック) / 左クリック 攻撃(弓は長押し) / スペース ジャンプ / Q 武器の技 / E 技① / R 技② / X 必殺技 / F 開ける・取る・起こす / C ピン(種類を選ぶ) / B バッグ / V 一人称・三人称 / T ツリー / M マップ / 1 体力回復 / 2 障壁回復 / 3 薬 / 4 雫</span>
       </div>
       <button class="big b3" id="bHowBack">もどる</button>
     </div>
@@ -214,6 +214,7 @@ input[type=text]{width:100%;font:inherit;font-size:16px;padding:10px 12px;border
 .btn.off{opacity:.45}
 .btn .svgi{position:relative;width:48%;height:48%;color:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.6));z-index:2;pointer-events:none}
 .btn.ic .t{display:none}
+@media (pointer:coarse){.pcOnly{display:none}} /* スマホではキーボードの説明を出さない */
 #bWpn.ic .t{display:block;position:absolute;bottom:5%;left:0;right:0;font-size:9px;font-weight:800;text-shadow:0 1px 2px #000}#bWpn.ic .svgi{transform:translateY(-8%)}
 #bAtk.ic .svgi,#bAtk2.ic .svgi{width:52%;height:52%}
 .btn.ready{box-shadow:0 0 0 2px var(--gold) inset,0 0 12px rgba(255,211,106,.6)}
