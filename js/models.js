@@ -64,19 +64,30 @@ function bodyPaint(job, O) {
   const top = C(O.top), top2 = C(O.top2), pants = C(O.pants), sash = C(O.sash), shoe = C(O.shoe), bare = job === "none";
   const longSleeve = !["none", "fighter", "axe"].includes(job), glove = ["ninja", "samurai", "thief", "sniper"].includes(job);
   const boots = ["archer", "ninja", "hunter", "thief", "sniper", "heavy", "swordsman", "axe"].includes(job), shorts = bare;
+  const kimono = job === "samurai" || job === "fighter", lapel = job === "samurai" ? top2 : job === "fighter" ? shade(top, 0.86) : null;
+  const cuff = ["elem", "healer", "saint", "bard", "puppet", "archer", "hunter", "swordsman"].includes(job) ? (job === "healer" || job === "saint" ? C(O.top2) : sash) : null;
   return (b, x, y, z, wy) => {
     if (b === 8 || b === 10) return y < (boots ? -0.2 : -0.33) ? shoe : shorts ? SKIN : pants;   // すね・足
     if (b === 7 || b === 9) return shorts && y < -0.11 ? SKIN : pants;                          // もも
-    if (b === 0) return wy > 0.925 ? sash : pants;                                              // 腰
-    if (b === 1) {                                                                              // 胸
-      if (y > 0.41) return SKIN;                                                                // 首
+    if (b === 0 || b === 1) {                                                                   // 腰・胸(体の高さで決める・骨によってずれないように)
+      if (wy < 0.925) return pants;
       if (wy < 0.965) return sash;
+      if (b === 0) return top;
+      if (y > 0.415) return SKIN;                                                               // 首
       if (bare && y > 0.33 && (Math.abs(x) > 0.055 || z > 0.02)) return SKIN;                  // 肩を出した服
-      if (!bare && y > 0.37 && z > 0.03 && Math.abs(x) < 0.05 - (y - 0.37) * 0.4) return SKIN; // えりもと
+      if (kimono && z > 0) { // えりの重ね(左が上)
+        const L1 = 0.045 - (0.43 - y) * 0.42, L2 = -0.045 + (0.43 - y) * 0.42;
+        if (y > 0.24 && Math.abs(x - L1) < 0.013) return lapel;
+        if (y > 0.335 && Math.abs(x - L2) < 0.013) return lapel;
+        if (y > 0.335 && x > L1 && x < L2) return SKIN;
+        return top;
+      }
+      if (!bare && z > 0.02 && (x / 0.05) ** 2 + ((y - 0.43) / 0.065) ** 2 < 1) return SKIN;  // えりもと(丸く)
+      if (!bare && z > 0.02 && cuff && (x / 0.062) ** 2 + ((y - 0.43) / 0.078) ** 2 < 1) return cuff; // えりのふち
       return top;
     }
     if (b === 3 || b === 5) return bare ? (y > -0.035 ? top : SKIN) : !longSleeve && y < -0.12 ? SKIN : top;  // 二の腕
-    if (b === 4 || b === 6) return glove || (longSleeve && y > -0.12) ? top : SKIN;                           // 前腕
+    if (b === 4 || b === 6) { if (glove) return top; if (longSleeve && y > -0.12) return top; if (longSleeve && cuff && y > -0.135) return cuff; return SKIN; } // 前腕(そで口のふち)
     return SKIN;
   };
 }
@@ -185,15 +196,17 @@ function hairShell(m, col) {
     clump(m, scalpPath(th, 0.05, th + 0.04, pe, 0.006, 7), (t) => 0.034 * Math.sin(Math.PI * (0.25 + t * 0.75)) + 0.004, 0.24, cs, head, HPv);
   }
   // 3) 前髪: つむじ(少し右)から前へ流れて、先はまゆの上で内へ寄る。長さは不ぞろい
-  const bangs = [[-0.92, 0.15, 0.03, 0.0], [-0.7, 0.165, 0.032, 0.0], [-0.48, 0.15, 0.034, 0.006], [-0.26, 0.172, 0.034, 0.01], [-0.06, 0.135, 0.034, 0.016], [0.14, 0.158, 0.036, 0.014], [0.36, 0.176, 0.034, 0.01], [0.56, 0.155, 0.032, 0.006], [0.76, 0.168, 0.03, 0.0], [0.96, 0.152, 0.03, 0.0], [-0.16, 0.19, 0.026, 0.008], [0.26, 0.186, 0.026, 0.01], [-0.58, 0.19, 0.03, 0.0], [0.66, 0.19, 0.03, 0.0]];
+  // 3) 前髪(原神のような): 太めの房を少なく重ね、先は内へカーブして細くなる。長さは不ぞろい(ぎざぎざに並べない)
+  const bangs = [[-1.02, 0.118, 0.032, 0.006], [-0.68, 0.17, 0.036, 0.012], [-0.34, 0.176, 0.037, 0.014], [-0.02, 0.138, 0.03, 0.012], [0.3, 0.172, 0.037, 0.014], [0.64, 0.168, 0.036, 0.01], [1.02, 0.122, 0.032, 0.004], [-0.5, 0.192, 0.026, 0.012], [0.47, 0.19, 0.026, 0.012], [0.14, 0.186, 0.022, 0.014]];
   bangs.forEach(([th, yEnd, w, sw], i) => { // [向き, 先の高さ, 幅, 横へ流れる]
-    const P = scalpPath(th * 0.55, 0.12, th, 1.0 + Math.max(0, Math.abs(th) - 0.5) * 0.35, i > 9 ? 0.012 : 0.008, 7);
+    const P = scalpPath(th * 0.5, 0.1, th, 1.0 + Math.max(0, Math.abs(th) - 0.5) * 0.4, i > 6 ? 0.013 : 0.009, 7);
     const last = P[P.length - 1];
-    for (let s2 = 1; s2 <= 6; s2++) {
-      const t = s2 / 6, y = last[1] + (yEnd - last[1]) * t;
-      const x = last[0] * (1 - t * 0.18) + sw * t * t, zf = faceProject(x, y, 0)[2]; P.push([x, y, Math.max(last[2] - t * 0.03, zf + 0.009 + (1 - t) * 0.006)]);
+    for (let s2 = 1; s2 <= 8; s2++) {
+      const t = s2 / 8, y = last[1] + (yEnd - last[1]) * t;
+      const x = last[0] * (1 - t * 0.12) + sw * Math.pow(t, 1.6), zf = faceProject(x, y, 0)[2];
+      P.push([x, y, Math.max(last[2] - t * 0.03, zf + 0.008 + (1 - t) * 0.008)]);
     }
-    clump(m, P, (t) => w * (t < 0.45 ? 1 : Math.pow(1 - (t - 0.45) / 0.55, 1.3) * 0.97 + 0.01), 0.3, cs, head, HPv);
+    clump(m, P, (t) => w * 1.18 * (t < 0.4 ? 1 : (1 - Math.pow((t - 0.4) / 0.6, 1.9)) * 0.98 + 0.02), 0.34, cs, head, HPv); // 先は花びらのように丸くとがる
   });
   // 3b) 顔の横に垂れる毛(こめかみから・あごの下まで)
   for (const s2 of [1, -1]) {
@@ -226,23 +239,18 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   // ---- 体(なめらかに曲がる・距離関数で彫った形。body.js) ----
   if (job !== "arachne") { m.body = buildBody(bodyPaint(job, O), { build: job === "heavy" || job === "axe" ? { thick: 1.08 } : null }); m.invBind = INV_BIND; }
   else { m.body = buildBody(bodyPaint(job, O), { build: { noLegs: true } }); m.invBind = INV_BIND; }   // アラクネ: 下は蜘蛛
-  if (job === "samurai") { // えり(重ね)
-    part(m, box(0.04, 0.3, 0.012), B.torso, 0.035, 0.27, 0.098, top2, { rz: 0.42, rx: -0.12 });
-    part(m, box(0.04, 0.3, 0.012), B.torso, -0.035, 0.27, 0.1, top2, { rz: -0.42, rx: -0.12 });
-  }
   if (job === "saint") {
     part(m, cyl(0.137, 0.137, 0.02, 14), B.torso, 0, 0.28, 0, top2);
     part(m, sphere(0.03, 0.04, 0.02, 8, 5), B.torso, 0, 0.3, 0.105, C(0x7ab0e8), { glow: 1 });
   }
   if (job === "archer") { part(m, box(0.035, 0.42, 0.014), B.torso, 0.03, 0.2, 0.1, C(0x7a5232), { rz: 0.62 }); part(m, cyl(0.045, 0.05, 0.42, 8), B.cape, 0.1, -0.42, -0.02, C(0x7a5232), { rz: 0.25 }); }
-  if (job === "ninja") part(m, cyl(0.075, 0.09, 0.07, 12), B.torso, 0, 0.42, 0, C(O.cape)); // マフラー
+  if (job === "ninja") scarf(m, C(O.cape)); // マフラー
   if (job === "heavy" || job === "swordsman") { // 胸当て・肩当て
     part(m, TORSO(1.07), B.torso, 0, 0.02, 0, job === "heavy" ? C(0xa8b0bc) : C(0x9aa0aa));
     for (const s of [1, -1]) part(m, sphere(0.075, 0.05, 0.07, 10, 6), B.torso, s * 0.15, 0.4, 0, job === "heavy" ? C(0xc0c8d2) : C(0xb0b6c0));
   }
   if (job === "axe") { part(m, sphere(0.2, 0.07, 0.13, 10, 6), B.torso, 0, 0.42, -0.02, C(O.cape)); for (const s of [1, -1]) part(m, sphere(0.07, 0.05, 0.07, 8, 5), B.torso, s * 0.15, 0.4, 0, C(0x9a9aa2)); } // 毛皮の肩
-  if (job === "fighter") { part(m, box(0.04, 0.3, 0.012), B.torso, 0.035, 0.27, 0.098, top, { rz: 0.42, rx: -0.12 }); part(m, box(0.04, 0.3, 0.012), B.torso, -0.035, 0.27, 0.1, top, { rz: -0.42, rx: -0.12 }); }
-  if (job === "sniper" || job === "thief") part(m, cyl(0.075, 0.09, 0.08, 12), B.torso, 0, 0.42, 0, job === "sniper" ? C(0x8a6a4a) : C(0x2e2e38)); // スカーフ
+  if (job === "sniper" || job === "thief") scarf(m, job === "sniper" ? C(0x8a6a4a) : C(0x2e2e38)); // スカーフ
   if (job === "healer") { part(m, box(0.06, 0.02, 0.012), B.torso, 0, 0.3, 0.105, C(0x5ab86a)); part(m, box(0.02, 0.06, 0.012), B.torso, 0, 0.3, 0.106, C(0x5ab86a)); }
   if (job === "hunter") { part(m, box(0.035, 0.42, 0.014), B.torso, 0.03, 0.2, 0.1, C(0x6a4a2c), { rz: 0.62 }); part(m, cyl(0.05, 0.055, 0.42, 8), B.cape, 0.1, -0.42, -0.02, C(0x6a4a2c), { rz: 0.25 }); for (let k = 0; k < 4; k++) part(m, cyl(0.006, 0.006, 0.18, 4), B.cape, 0.08 + k * 0.012, -0.12, -0.02, C(0xf0f0f0), { rz: 0.25 }); }
   if (job === "arachne") part(m, sphere(0.04, 0.05, 0.02, 8, 5), B.torso, 0, 0.3, 0.105, C(0xe060ff), { glow: 1 });
@@ -283,13 +291,13 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   for (const [u, l, s] of [[B.uaL, B.laL, 1], [B.uaR, B.laR, -1]]) {
     // 手(指まで)。武器を持つ手はにぎる
     addGeo(m, buildHand(s, s < 0 || job === "archer" || job === "hunter" ? 0.95 : 0.4), l, handCol);
-    if (job === "samurai" || job === "saint") part(m, SKIRT(0.24, 0.05, 0.09, 12), u, 0, -0.05, 0, job === "saint" ? top : top2);   // 広いそで
+    if (job === "samurai" || job === "saint") part(m, SKIRT(0.2, 0.042, 0.072, 18), u, 0, -0.05, 0, job === "saint" ? top : top2);   // 広いそで
     if (job === "archer") part(m, cyl(0.032, 0.034, 0.12, 8), l, 0, -0.22, 0, C(0x5a3e2c));   // 小手
     if (job === "ninja") part(m, cyl(0.032, 0.036, 0.13, 8), l, 0, -0.22, 0, C(0x5a5070));
     if (job === "heavy" || job === "swordsman" || job === "axe") part(m, cyl(0.036, 0.04, 0.13, 8), l, 0, -0.21, 0, C(0x9aa2ae));
     if (job === "hunter" || job === "sniper" || job === "thief") part(m, cyl(0.032, 0.034, 0.12, 8), l, 0, -0.22, 0, C(0x5a3e2c));
     if (job === "fighter") part(m, cyl(0.034, 0.034, 0.06, 8), l, 0, -0.24, 0, C(0xf2efe6));
-    if (job === "elem" || job === "healer" || job === "puppet" || job === "bard") part(m, SKIRT(0.2, 0.045, 0.08, 12), u, 0, -0.06, 0, top);
+    if (job === "elem" || job === "healer" || job === "puppet" || job === "bard") part(m, SKIRT(0.17, 0.04, 0.064, 18), u, 0, -0.06, 0, top);
   }
   // ---- 脚 ----
   const legCol = bare ? SKIN : pants;
@@ -320,6 +328,14 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   return m;
 }
 export const HEAD_K = 0.84;
+// 首に巻いた布(ふっくらした輪を2段)
+function scarf(m, col) {
+  for (const [y, rx, rz, r] of [[0.425, 0.068, 0.062, 0.024], [0.465, 0.06, 0.056, 0.022]]) {
+    const P = []; for (let k = 0; k <= 20; k++) { const a = k / 20 * TAU; P.push([+(Math.sin(a) * rx).toFixed(4), +(y - Math.cos(a) * 0.008).toFixed(4), +(Math.cos(a) * rz + 0.006).toFixed(4), r]); }
+    part(m, tube(P, 10), B.torso, 0, 0, 0, col);
+  }
+  part(m, tube([[0.03, 0.43, 0.06, 0.016], [0.045, 0.36, 0.075, 0.014], [0.05, 0.29, 0.07, 0.008]], 8), B.torso, 0, 0, 0, shade(col, 0.9)); // 結び目から垂れる
+}
 const FACE_SH = [222, 176, 178];
 // アラクネの下半身: 蜘蛛の腹と8本の脚(脚は歩くと動く骨に付ける)
 function spiderBody(m, body, mark) {

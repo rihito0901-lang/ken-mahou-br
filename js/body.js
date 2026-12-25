@@ -72,7 +72,7 @@ function bodyParts(build) {
     K([-0.11, 0.37, -0.012], [0.0, 0.452, -0.016], 0.026, 0.028),
     E(0.062, 0.3, -0.058, 0.058, 0.08, 0.03),                        // 肩甲骨
     E(-0.062, 0.3, -0.058, 0.058, 0.08, 0.03),
-    K([0, 0.4, 0.0], [0, 0.56, 0.012], 0.039, 0.034),               // 首
+    K([0, 0.4, 0.0], [0, 0.56, 0.012], 0.035, 0.03),               // 首
   ] };
   // 左腕(骨3: 肩)・左前腕(骨4: ひじ)
   P[3] = { k: 0.03, q: [
@@ -237,12 +237,46 @@ export function buildBody(paint, opt = {}) {
     const G = bodyGeo(h, opt.build);
     const m = new MB();
     m.b2 = new GBuf(Uint8Array, G.nV); m.w = new GBuf(Uint8Array, G.nV);
+    const col = new Array(G.nV), key = new Array(G.nV);
     for (let v = 0; v < G.nV; v++) {
-      const col = paint(G.reg[v * 4 + 3], G.reg[v * 4], G.reg[v * 4 + 1], G.reg[v * 4 + 2], G.pos[v * 3 + 1]);
-      m.vert(G.pos[v * 3], G.pos[v * 3 + 1], G.pos[v * 3 + 2], G.N[v * 3], G.N[v * 3 + 1], G.N[v * 3 + 2], col, G.b1[v], 0);
+      col[v] = paint(G.reg[v * 4 + 3], G.reg[v * 4], G.reg[v * 4 + 1], G.reg[v * 4 + 2], G.pos[v * 3 + 1]);
+      key[v] = col[v][0] * 65536 + col[v][1] * 256 + col[v][2];
+      m.vert(G.pos[v * 3], G.pos[v * 3 + 1], G.pos[v * 3 + 2], G.N[v * 3], G.N[v * 3 + 1], G.N[v * 3 + 2], col[v], G.b1[v], 0);
       m.b2.push(G.b2[v]); m.w.push(G.w[v]);
     }
-    m.idx.pushArr(G.tri);
+    // 色の境目: 三角を境目の線で切る(服のふちがガタガタにならないように)
+    const colAt = (a, b, t) => {
+      const v = t < 0.5 ? a : b, bn = G.b1[v], M = INV_BIND[bn];
+      const x = G.pos[a * 3] + (G.pos[b * 3] - G.pos[a * 3]) * t, y = G.pos[a * 3 + 1] + (G.pos[b * 3 + 1] - G.pos[a * 3 + 1]) * t, z = G.pos[a * 3 + 2] + (G.pos[b * 3 + 2] - G.pos[a * 3 + 2]) * t;
+      const c = paint(bn, M[0] * x + M[4] * y + M[8] * z + M[12], M[1] * x + M[5] * y + M[9] * z + M[13], M[2] * x + M[6] * y + M[10] * z + M[14], y);
+      return c[0] * 65536 + c[1] * 256 + c[2];
+    };
+    const edgeT = new Map();
+    const cross = (a, b) => { // a の色から b の色へ変わる所(0..1)
+      const lo = Math.min(a, b), hi = Math.max(a, b), k = lo * 4194304 + hi;
+      let t = edgeT.get(k);
+      if (t === undefined) { let t0 = 0, t1 = 1; const kl = key[lo]; for (let i = 0; i < 7; i++) { const tm = (t0 + t1) / 2; if (colAt(lo, hi, tm) === kl) t0 = tm; else t1 = tm; } t = (t0 + t1) / 2; edgeT.set(k, t); }
+      return lo === a ? t : 1 - t;
+    };
+    const addV = (a, b, t, c) => {
+      const L = (o) => G.pos[a * 3 + o] + (G.pos[b * 3 + o] - G.pos[a * 3 + o]) * t, Nn = (o) => G.N[a * 3 + o] + (G.N[b * 3 + o] - G.N[a * 3 + o]) * t;
+      let nx = Nn(0), ny = Nn(1), nz = Nn(2); const nl = Math.hypot(nx, ny, nz) || 1;
+      const v = t < 0.5 ? a : b;
+      const i = m.vert(L(0), L(1), L(2), nx / nl, ny / nl, nz / nl, c, G.b1[v], 0); m.b2.push(G.b2[v]); m.w.push(G.w[v]); return i;
+    };
+    const T = G.tri;
+    for (let t = 0; t < T.length; t += 3) {
+      let a = T[t], b = T[t + 1], c = T[t + 2];
+      const ka = key[a], kb = key[b], kc = key[c];
+      if (ka === kb && kb === kc) { m.idx.push(a, b, c); continue; }
+      if (ka !== kb && kb !== kc && ka !== kc) { m.idx.push(a, b, c); continue; }
+      // 1つだけちがう点を o にする(向きはそのまま)
+      let o, p, q;
+      if (kb === kc) { o = a; p = b; q = c; } else if (ka === kc) { o = b; p = c; q = a; } else { o = c; p = a; q = b; }
+      const tp = cross(o, p), tq = cross(o, q);
+      const o1 = addV(o, p, tp, col[o]), o2 = addV(o, q, tq, col[o]), s1 = addV(o, p, tp, col[p]), s2 = addV(o, q, tq, col[p]);
+      m.idx.push(o, o1, o2, s1, p, q, s1, q, s2);
+    }
     res.push(m);
   }
   return res;
@@ -377,12 +411,14 @@ export function faceDecals(m, bone, eyeC, hairC, skin) {
     fillPoly(m, clipPoly(ell(ic[0], ic[1] - 0.009, 0.016, 0.014), lens), mix(eyeC, [255, 255, 255], 0.38), 0.0019, bone);
     fillPoly(m, clipPoly(ell(ic[0], ic[1] + 0.003, 0.0085, 0.0135), lens), shade(eyeC, 0.32), 0.0022, bone);
     fillPoly(m, clipPoly(ell(ic[0], ic[1] + 0.013, 0.02, 0.008), lens), shade(eyeC, 0.55), 0.0021, bone);   // 上まぶたの影
-    fillPoly(m, ell(X(-0.008), cv + 0.011, 0.0062, 0.0068, 14), C(0xffffff), 0.0026, bone);
+    fillPoly(m, ell(X(-0.008), cv + 0.012, 0.0072, 0.0078, 14), C(0xffffff), 0.0026, bone);
+    fillPoly(m, clipPoly(ell(ic[0], ic[1] - 0.016, 0.012, 0.006), lens), mix(eyeC, [255, 255, 255], 0.65), 0.0023, bone); // 下の明るい所
     fillPoly(m, ell(X(0.009), cv - 0.009, 0.0028, 0.0028, 10), C(0xffffff), 0.0026, bone);
     // 上まつげ(太い線・目じりで少しはねる)
     const up = [];
     for (let i = 0; i <= 14; i++) { const t = i / 14, u = -0.033 + t * 0.073; up.push([X(u), cv + 0.005 + Math.sin(Math.PI * Math.min(1, t * 1.05)) * 0.032 - t * 0.002 + (t > 0.85 ? (t - 0.85) * 0.03 : 0)]); }
-    strip(m, up, 0.0035, 0.0065, lash, 0.0026, bone);
+    strip(m, up, 0.0045, 0.0095, lash, 0.0026, bone);
+    strip(m, [[X(0.034), cv + 0.006], [X(0.041), cv + 0.009], [X(0.047), cv + 0.014]], 0.004, 0.0015, lash, 0.0027, bone); // 目じりのはね
     // 下まつげ(目じり側に細く)
     const lo = []; for (let i = 0; i <= 6; i++) { const t = i / 6, u = 0.008 + t * 0.022; lo.push([X(u), cv + 0.002 - Math.sin(Math.PI * (0.35 + t * 0.6)) * 0.019]); }
     strip(m, lo, 0.0012, 0.0018, lash, 0.0024, bone);

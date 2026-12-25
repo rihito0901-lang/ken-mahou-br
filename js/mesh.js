@@ -280,14 +280,14 @@ export function slab(poly, th, bev = 0.006, key = "") {
 export function tube(path, seg = 8, key = "") {
   return cache("T" + key + JSON.stringify(path) + seg, () => {
     const v = [], i = [], n = path.length;
-    let ref = [1, 0, 0];
+    let u = null;
     for (let k = 0; k < n; k++) {
       const a = path[Math.max(0, k - 1)], b = path[Math.min(n - 1, k + 1)];
       let t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const tl = Math.hypot(...t) || 1; t = t.map((q) => q / tl);
-      if (Math.abs(t[0] * ref[0] + t[1] * ref[1] + t[2] * ref[2]) > 0.95) ref = [0, 0, 1];
-      let u = [t[1] * ref[2] - t[2] * ref[1], t[2] * ref[0] - t[0] * ref[2], t[0] * ref[1] - t[1] * ref[0]]; const ul = Math.hypot(...u) || 1; u = u.map((q) => q / ul);
+      if (!u) { const ref = Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]; u = [t[1] * ref[2] - t[2] * ref[1], t[2] * ref[0] - t[0] * ref[2], t[0] * ref[1] - t[1] * ref[0]]; }
+      else { const d = u[0] * t[0] + u[1] * t[1] + u[2] * t[2]; u = [u[0] - t[0] * d, u[1] - t[1] * d, u[2] - t[2] * d]; } // 前の向きを引き継ぐ(ねじれない)
+      const ul = Math.hypot(...u) || 1; u = u.map((q) => q / ul);
       const w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
-      ref = w;
       const p = path[k];
       for (let s = 0; s <= seg; s++) {
         const an = s / seg * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an);
