@@ -179,54 +179,110 @@ function hairShell(m, col) {
     const NC = 40, NR = 12, base = m.n;
     for (let c = 0; c <= NC; c++) {
       const th = c / NC * TAU, f = Math.cos(th);
-      const pe = f > 0.3 ? 1.02 + (1 - f) * 0.62 : 1.45 + (0.3 - f) / 1.3 * 0.6;  // 生えぎわ(こめかみまで覆う・M字にしない)
+      const pe = Math.min(Math.PI / 2 + 0.1, f > 0.3 ? 1.02 + (1 - f) * 0.62 : 1.45 + (0.3 - f) / 1.3 * 0.6);  // 生えぎわ(こめかみまで覆う・M字にしない)
       for (let r = 0; r <= NR; r++) {
         const ph = r / NR * pe, p = scalp(th, ph, 0.004), nx = Math.sin(ph) * Math.sin(th), ny = Math.cos(ph), nz = Math.sin(ph) * Math.cos(th);
         let cc = cs.base; const rk = ringK(...p); if (rk > 0) cc = mix(cc, cs.ring, rk * 0.85);
-        m.vert(p[0], p[1], p[2], nx, ny, nz, r === NR ? cs.dark : cc, B.head, -3);
+        m.vert(p[0], p[1], p[2], nx, ny, nz, r === NR ? cs.mid : cc, B.head, -2); // 土台は上の面にかくれるので線なし
       }
     }
     for (let c = 0; c < NC; c++) for (let r = 0; r < NR; r++) { const a = base + c * (NR + 1) + r, b = a + NR + 1; m.idx.push(a, a + 1, b, a + 1, b + 1, b); }
   }
-  // 2) 上の房(てっぺんから放射状に・輪郭に房のくぼみが出る)
-  for (let k = 0; k < 18; k++) {
-    const th = k / 18 * TAU + 0.1, f = Math.cos(th);
-    if (f > 0.55) continue; // 前は前髪にまかせる
-    const pe = 1.25 + (0.3 - Math.min(0.3, f)) * 0.35;
-    clump(m, scalpPath(th, 0.05, th + 0.04, pe, 0.006, 7), (t) => 0.034 * Math.sin(Math.PI * (0.25 + t * 0.75)) + 0.004, 0.24, cs, head, HPv);
-  }
-  // 3) 前髪: つむじ(少し右)から前へ流れて、先はまゆの上で内へ寄る。長さは不ぞろい
-  // 3) 前髪(原神のような): 太めの房を少なく重ね、先は内へカーブして細くなる。長さは不ぞろい(ぎざぎざに並べない)
-  const bangs = [[-1.02, 0.118, 0.032, 0.006], [-0.68, 0.17, 0.036, 0.012], [-0.34, 0.176, 0.037, 0.014], [-0.02, 0.138, 0.03, 0.012], [0.3, 0.172, 0.037, 0.014], [0.64, 0.168, 0.036, 0.01], [1.02, 0.122, 0.032, 0.004], [-0.5, 0.192, 0.026, 0.012], [0.47, 0.19, 0.026, 0.012], [0.14, 0.186, 0.022, 0.014]];
-  bangs.forEach(([th, yEnd, w, sw], i) => { // [向き, 先の高さ, 幅, 横へ流れる]
-    const P = scalpPath(th * 0.5, 0.1, th, 1.0 + Math.max(0, Math.abs(th) - 0.5) * 0.4, i > 6 ? 0.013 : 0.009, 7);
-    const last = P[P.length - 1];
-    for (let s2 = 1; s2 <= 8; s2++) {
-      const t = s2 / 8, y = last[1] + (yEnd - last[1]) * t;
-      const x = last[0] * (1 - t * 0.12) + sw * Math.pow(t, 1.6), zf = faceProject(x, y, 0)[2];
-      P.push([x, y, Math.max(last[2] - t * 0.03, zf + 0.008 + (1 - t) * 0.008)]);
-    }
-    clump(m, P, (t) => w * 1.18 * (t < 0.4 ? 1 : (1 - Math.pow((t - 0.4) / 0.6, 1.9)) * 0.98 + 0.02), 0.34, cs, head, HPv); // 先は花びらのように丸くとがる
+  // 2) 髪は「なめらかな面」で作る(房の筒を並べるとボコボコするので)。房の形は 下のふちの形(とがった毛先)と 細いすじの色で出す
+  // 前髪: 頭皮にそって生えぎわまで → おでこ・顔にそって毛先まで
+  hairSheet(m, cs, HPv, {
+    th0: -0.9, th1: 0.9, cols: 100, rows: 22, front: true,
+    locks: [[-0.84, 0.11, 0.22, 0.008], [-0.6, 0.158, 0.28, 0.012], [-0.32, 0.15, 0.32, 0.014], [-0.03, 0.132, 0.3, 0.006], [0.26, 0.155, 0.32, -0.012], [0.55, 0.162, 0.28, -0.012], [0.82, 0.112, 0.22, -0.008]],
+    gap: 0.215, L0: 0.01, L1: 0.016, ex: 0.5,
   });
-  // 3b) 顔の横に垂れる毛(こめかみから・あごの下まで)
-  for (const s2 of [1, -1]) {
-    const P = scalpPath(s2 * 0.7, 0.35, s2 * 1.02, 1.35, 0.012, 6), last = P[P.length - 1];
-    for (let k = 1; k <= 7; k++) { const t = k / 7, y = last[1] - 0.2 * t; P.push([last[0] - s2 * (0.006 + t * 0.01) + s2 * Math.sin(t * 3) * 0.004, y, Math.max(last[2] + t * 0.02, faceProject(last[0] * 0.9, Math.max(0.04, y), 0)[2] - 0.05)]); }
-    clump(m, P, (t) => 0.026 * (t < 0.5 ? 1 : Math.pow(1 - (t - 0.5) / 0.5, 1.2) * 0.95 + 0.04), 0.32, cs, head, HPv);
+  // 横と後ろ: 頭のいちばん広い所から まっすぐ下へ(腰まで)。毛先は細かくとがる
+  hairSheet(m, cs, HPv, {
+    th0: 0.96, th1: TAU - 0.96, cols: 120, rows: 24, front: false,
+    locks: (() => { const L = []; for (let k = 0; k <= 16; k++) { const th = 0.99 + k / 16 * (TAU - 1.98), back = Math.cos(th) < -0.3; L.push([th, (back ? -0.47 : -0.2) + Math.sin(k * 2.7) * 0.035 + (Math.abs(Math.cos(th)) < 0.3 ? 0.08 : 0), 0.2, 0]); } return L; })(),
+    gap: null, gapUp: 0.075, L0: 0.012, L1: 0.018,
+  });
+}
+// なめらかな髪の面。locks = [[向き, 毛先の高さ, 幅, 横へ流れる]]。ふちは locks のとがった形をつないだ線
+function hairSheet(m, cs, HPv, o) {
+  const { th0, th1, cols, rows, front } = o;
+  const edge = (th) => { // その向きの毛先の高さ(いちばん長い房)と流れ
+    let y = 1e9, sw = 0;
+    for (const [c, tip, w, s] of o.locks) {
+      const d = Math.abs(th - c) / w; if (d >= 1) continue;
+      const gapY = o.gap != null ? o.gap : tip + o.gapUp, k = 1 - d, yy = gapY - (gapY - tip) * Math.pow(k, o.ex || 1.7);
+      if (yy < y) { y = yy; sw = s * k; }
+    }
+    if (y > 1e8) y = o.gap != null ? o.gap : -0.2;
+    return [y, sw];
+  };
+  // すじ(毛先と毛先の間から上へのびる 少し暗い線)
+  const groove = (th) => { let g = 0; const ls = o.locks; for (let i = 0; i < ls.length - 1; i++) { const mid = (ls[i][0] + ls[i + 1][0]) / 2, d = Math.abs(th - mid); g = Math.max(g, Math.max(0, 1 - d / 0.035)); } return g; };
+  const grid = [];
+  let yLow = 1e9; for (let c = 0; c <= cols; c++) yLow = Math.min(yLow, edge(th0 + (th1 - th0) * c / cols)[0]);
+  for (let c = 0; c <= cols; c++) {
+    const th = th0 + (th1 - th0) * c / cols, f = Math.cos(th), [yEnd, sw] = edge(th);
+    // 道すじ(こまかく)
+    const P = [];
+    const phEnd = front ? 1.0 + (1 - Math.max(0, f)) * 0.75 : Math.PI / 2 + 0.05;
+    for (let i = 0; i <= 16; i++) { const ph = 0.06 + (phEnd - 0.06) * i / 16, L = o.L1 + (o.L0 - o.L1) * (i / 16); P.push(scalp(th, ph, L)); }
+    const s0 = P[P.length - 1];
+    if (front) {
+      for (let i = 1; i <= 20; i++) { const t = i / 20, y = s0[1] + (yEnd - s0[1]) * t; if (y > s0[1]) break; const x = s0[0] * (1 - t * 0.1) + sw * t * t; const zf = faceProject(x, Math.max(0.03, y), 0)[2]; P.push([x, y, Math.max(s0[2] - t * 0.05, zf + o.L0 * (1 - t * 0.4))]); }
+    } else {
+      const ox = Math.sin(th), oz = Math.cos(th);
+      for (let i = 1; i <= 20; i++) { const t = i / 20, y = s0[1] + (yEnd - s0[1]) * t; P.push([s0[0] + ox * (t * 0.012 - t * t * 0.01), y, s0[2] + oz * (t * 0.012 - t * t * 0.01) - t * 0.015]); }
+    }
+    // 上(頭皮)は長さで均等に、下(垂れる所)は どの列も同じ高さで切る(長さのちがう列の間で面がねじれないように)
+    const RS = Math.round(rows * 0.4), RH = rows - RS, nS = 17;
+    const col = [];
+    for (let r = 0; r <= RS; r++) { const f2 = r / RS * (nS - 1), i0 = Math.min(nS - 2, Math.floor(f2)), t = f2 - i0; col.push([P[i0][0] + (P[i0 + 1][0] - P[i0][0]) * t, P[i0][1] + (P[i0 + 1][1] - P[i0][1]) * t, P[i0][2] + (P[i0 + 1][2] - P[i0][2]) * t]); }
+    const H = P.slice(nS - 1);
+    for (let r = 1; r <= RH; r++) {
+      const yw = s0[1] + (yLow - s0[1]) * r / RH, y = Math.max(yw, H[H.length - 1][1]);
+      let j = 0; while (j < H.length - 2 && H[j + 1][1] > y) j++;
+      const a0 = H[j], a1 = H[Math.min(H.length - 1, j + 1)], t = a0[1] === a1[1] ? 1 : Math.min(1, Math.max(0, (a0[1] - y) / (a0[1] - a1[1])));
+      col.push([a0[0] + (a1[0] - a0[0]) * t, a0[1] + (a1[1] - a0[1]) * t, a0[2] + (a1[2] - a0[2]) * t]);
+    }
+    grid.push({ col, g: groove(th) });
   }
-  // 4) 横の毛(顔の横・胸まで)
-  for (const s of [1, -1]) for (const [dth, len, w] of [[0, 0.33, 0.032], [0.18, 0.26, 0.03]]) {
-    const th = s * (1.12 + dth), P = scalpPath(s * 0.6, 0.3, th, 1.5, 0.008, 6), last = P[P.length - 1];
-    for (let k = 1; k <= 6; k++) { const t = k / 6; P.push([last[0] - s * t * 0.022, last[1] - len * t, last[2] + t * 0.01]); }
-    clump(m, P, (t) => w * (t < 0.55 ? 1 : 1 - (t - 0.55) / 0.45 * 0.92), 0.34, cs, head, HPv, [s, 0, 0.3]);
+  const at = (c, r) => grid[Math.max(0, Math.min(cols, c))].col[Math.max(0, Math.min(rows, r))];
+  // 毛先のふちの線(うすい面は輪郭線が出ないので、ふちに細い線を引く)
+  { const E = []; for (let c = 0; c <= cols; c++) { const p = at(c, rows); E.push([+p[0].toFixed(4), +p[1].toFixed(4), +p[2].toFixed(4), front ? 0.0011 : 0.0014]); }
+    const lc = mix(shade(cs.base, 0.5), [90, 60, 80], 0.3);
+    if (front) m.add(tube(E, 4), null, lc, B.head, -2);
+    else { // 後ろは髪の骨(ゆれる)で
+      const E2 = E.map((p) => p[1] < SC[1] - 0.1 ? [p[0] - HPv[0], p[1] - HPv[1], p[2] - HPv[2], p[3]] : p);
+      m.add(tube(E2, 4), null, lc, B.hair, -2);
+    }
   }
-  // 5) 後ろ髪(腰まで・2重に重ねる)
-  for (const [L, NB, lenK, wK] of [[0.008, 13, 1, 1], [0.015, 9, 0.88, 1.1]]) for (let k = 0; k < NB; k++) {
-    const u = k / (NB - 1), th = Math.PI + (u - 0.5) * (L > 0.015 ? 2.4 : 2.9) + (L > 0.015 ? 0.08 : 0);
-    const P = scalpPath(th * 0.92 + (th > Math.PI ? 0.25 : -0.25) * 0, 0.18, th, 1.75, L, 7), last = P[P.length - 1];
-    const len = (0.62 - Math.abs(u - 0.5) * 0.25) * lenK + Math.sin(k * 2.3) * 0.03, ox = Math.sin(th), oz = Math.cos(th);
-    for (let s = 1; s <= 8; s++) { const t = s / 8; P.push([last[0] + ox * (t * 0.02 - t * t * 0.03), last[1] - len * t, last[2] + oz * (t * 0.025 - t * t * 0.02) - t * 0.02]); }
-    clump(m, P, (t) => 0.045 * wK * (t < 0.6 ? 1 : 1 - (t - 0.6) / 0.4 * 0.93), 0.3, cs, backBone, HPv, [ox, 0, oz]);
+  for (const side of [1, -1]) {
+    const base = m.n;
+    for (let c = 0; c <= cols; c++) for (let r = 0; r <= rows; r++) {
+      const p = at(c, r), u = at(c, r + 1), d = at(c, r - 1), l = at(c + 1, r), rr = at(c - 1, r);
+      const t1 = [u[0] - d[0], u[1] - d[1], u[2] - d[2]], t2 = [l[0] - rr[0], l[1] - rr[1], l[2] - rr[2]];
+      let nx = t1[1] * t2[2] - t1[2] * t2[1], ny = t1[2] * t2[0] - t1[0] * t2[2], nz = t1[0] * t2[1] - t1[1] * t2[0];
+      const ox = p[0] - SC[0], oy = p[1] - SC[1], oz = p[2] - SC[2];
+      if (nx * ox + ny * oy * 0.3 + nz * oz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      // 陰をなめらかに: 頭の丸い向きに寄せる
+      const ol = Math.hypot(ox, oy, oz) || 1, L = Math.hypot(nx, ny, nz) || 1;
+      const kr = front ? 0.4 : 0.85, oyy = front ? oy : Math.max(0, oy); nx = nx / L * (1 - kr) + ox / ol * kr; ny = ny / L * (1 - kr) + oyy / ol * kr; nz = nz / L * (1 - kr) + oz / ol * kr; // 後ろ・横は丸い向きに寄せる(段の所で陰がまだらにならないように) const L2 = Math.hypot(nx, ny, nz) || 1; nx /= L2; ny /= L2; nz /= L2;
+      const v = r / rows, gk = grid[c].g * Math.min(1, v * 1.6);
+      let cc = cs.base;
+      const rk = ringK(p[0], p[1], p[2]); if (rk > 0) cc = mix(cc, cs.ring, rk);
+      if (gk > 0) cc = mix(cc, cs.dark, gk * (front ? 0.55 : 0.18));
+      if (v > 0.85) cc = mix(cc, cs.tip, (v - 0.85) / 0.15);
+      if (side < 0) cc = cs.mid;
+      const bone = !front && p[1] < SC[1] - 0.1 ? B.hair : B.head;
+      let x = p[0], y = p[1], z = p[2];
+      if (side < 0) { x -= nx * 0.003; y -= ny * 0.003; z -= nz * 0.003; }
+      if (bone === B.hair) { x -= HPv[0]; y -= HPv[1]; z -= HPv[2]; }
+      m.vert(x, y, z, nx * side, ny * side, nz * side, cc, bone, side < 0 ? -1 : -3);
+    }
+    const W = rows + 1;
+    for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) {
+      const a = base + c * W + r, b = a + W;
+      if (side > 0) m.idx.push(a, a + 1, b, a + 1, b + 1, b); else m.idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
   }
 }
 
@@ -262,7 +318,7 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
       let nx = x / 0.0115, ny = (y - 0.16) / 0.0196, nz = (z + 0.01) / 0.0185; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
       const ear = Math.abs(x) > 0.115 && Math.abs(z) < 0.04, k = ear ? 0.15 : y < 0.09 ? 0.45 : 0.7;
       let ax = G.N[v * 3] * (1 - k) + nx * k, ay = G.N[v * 3 + 1] * (1 - k) + ny * k, az = G.N[v * 3 + 2] * (1 - k) + nz * k; const L2 = Math.hypot(ax, ay, az) || 1;
-      const sh = z > 0.03 ? Math.min(1, Math.max(0, (y - 0.178) / 0.02)) : 0; // 前髪の下の陰
+      const sh = z > 0.03 && Math.abs(x) < 0.085 ? Math.min(1, Math.max(0, (y - 0.178) / 0.02)) * Math.min(1, (0.085 - Math.abs(x)) / 0.02) : 0; // 前髪の下の陰
       m.vert(x, y, z, ax / L2, ay / L2, az / L2, sh > 0 ? mix(SKIN, FACE_SH, sh) : SKIN, B.head, -4);
     }
     m.idx.pushArr(G.tri, base); }
