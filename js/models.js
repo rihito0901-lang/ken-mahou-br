@@ -1,6 +1,7 @@
 // キャラ・武器・アイテムの形(アニメ調)。キャラは骨14本で動かす
-import { MB, box, sphere, cyl, roof, C, shade, mix, loft, limb } from "./mesh.js";
+import { MB, box, sphere, cyl, roof, C, shade, mix, loft, limb, slab, tube } from "./mesh.js";
 import { M4, TAU } from "./math.js";
+import { buildBody, buildHand, headGeo, faceDecals, INV_BIND } from "./body.js";
 
 // 骨の番号
 export const B = { root: 0, torso: 1, head: 2, uaL: 3, laL: 4, uaR: 5, laR: 6, ulL: 7, llL: 8, ulR: 9, llR: 10, wep: 11, hair: 12, cape: 13, wepL: 14 };
@@ -18,7 +19,7 @@ export const BONES = [
   [0, [-0.085, -0.04, 0]], // 9 右もも
   [9, [0, -0.4, 0]],       // 10 右ひざ
   [6, [0, -0.25, 0.02]],   // 11 右手の武器
-  [2, [0, 0.2, -0.1]],     // 12 後ろ髪
+  [2, [0, 0.2 * 0.84, -0.1 * 0.84]],     // 12 後ろ髪(頭は 0.84 倍)
   [1, [0, 0.4, -0.1]],     // 13 マント・帯
   [4, [0, -0.25, 0.02]],   // 14 左手の物
 ];
@@ -52,6 +53,33 @@ const OUTFIT = {
   none: { top: 0xfafafd, top2: 0xdee0ea, pants: 0x4a4662, sash: 0x4a4662, shoe: 0x2e2c3c, cape: null },
 };
 
+// 距離関数で作った形(Surface Nets の結果)を骨にくっつける
+function addGeo(m, G, bone, col, flag = 0) {
+  const base = m.n;
+  for (let v = 0; v < G.nV; v++) m.vert(G.pos[v * 3], G.pos[v * 3 + 1], G.pos[v * 3 + 2], G.N[v * 3], G.N[v * 3 + 1], G.N[v * 3 + 2], col, bone, flag);
+  m.idx.pushArr(G.tri, base);
+}
+// 体の塗り分け(服): 骨・骨から見た場所で決める
+function bodyPaint(job, O) {
+  const top = C(O.top), top2 = C(O.top2), pants = C(O.pants), sash = C(O.sash), shoe = C(O.shoe), bare = job === "none";
+  const longSleeve = !["none", "fighter", "axe"].includes(job), glove = ["ninja", "samurai", "thief", "sniper"].includes(job);
+  const boots = ["archer", "ninja", "hunter", "thief", "sniper", "heavy", "swordsman", "axe"].includes(job), shorts = bare;
+  return (b, x, y, z, wy) => {
+    if (b === 8 || b === 10) return y < (boots ? -0.2 : -0.33) ? shoe : shorts ? SKIN : pants;   // すね・足
+    if (b === 7 || b === 9) return shorts && y < -0.11 ? SKIN : pants;                          // もも
+    if (b === 0) return wy > 0.925 ? sash : pants;                                              // 腰
+    if (b === 1) {                                                                              // 胸
+      if (y > 0.41) return SKIN;                                                                // 首
+      if (wy < 0.965) return sash;
+      if (bare && y > 0.33 && (Math.abs(x) > 0.055 || z > 0.02)) return SKIN;                  // 肩を出した服
+      if (!bare && y > 0.37 && z > 0.03 && Math.abs(x) < 0.05 - (y - 0.37) * 0.4) return SKIN; // えりもと
+      return top;
+    }
+    if (b === 3 || b === 5) return bare ? (y > -0.035 ? top : SKIN) : !longSleeve && y < -0.12 ? SKIN : top;  // 二の腕
+    if (b === 4 || b === 6) return glove || (longSleeve && y > -0.12) ? top : SKIN;                           // 前腕
+    return SKIN;
+  };
+}
 function part(m, shape, bone, x, y, z, col, o = {}) {
   m.add(shape, M4.trs(x, y, z, o.ry || 0, o.rx || 0, o.rz || 0, o.s || 1), col, bone, o.glow ? 1 : 0);
 }
@@ -91,7 +119,7 @@ const STRAND = (len, w, d) => loft([
 function hairShell(m, col) {
   const NC = 56, NS = 12, NH = 9;
   const cx = 0, cy = 0.162, cz = -0.006, rx = 0.156, ry = 0.172, rz = 0.163;
-  const HP = BONES[B.hair][1];                    // 後ろ髪の骨の場所(頭から)
+  const HP = BONES[B.hair][1].map((v) => v / 0.84); // 後ろ髪の骨の場所(頭から・小さくする前)
   const light = mix(col, [255, 255, 255], 0.38), dark = shade(col, 0.86), mid = shade(col, 0.94);
   const cols = [];
   for (let c = 0; c <= NC; c++) {
@@ -160,16 +188,9 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   const hair = C(HAIR[hairI % 8]), hairS = shade(hair, 0.86), hairD = shade(hair, 0.72), eye = C(EYE[eyeI % 8]);
   const top = C(O.top), top2 = C(O.top2), pants = C(O.pants), sash = C(O.sash), shoe = C(O.shoe);
   const bare = job === "none";
-  // ---- 胴・腰 ----
-  part(m, HIPS(), B.root, 0, 0, 0, pants);
-  part(m, TORSO(), B.torso, 0, 0, 0, top);
-  part(m, cyl(0.113, 0.113, 0.06, 14), B.torso, 0, 0.0, 0, sash);                       // 帯
-  part(m, cyl(0.042, 0.046, 0.12, 10), B.torso, 0, 0.42, 0, SKIN);                      // 首
-  if (bare) { // 肩を出した白い服: 肩と胸元は肌
-    part(m, sphere(0.05, 0.035, 0.04, 8, 6), B.torso, 0.105, 0.4, 0, SKIN);
-    part(m, sphere(0.05, 0.035, 0.04, 8, 6), B.torso, -0.105, 0.4, 0, SKIN);
-    part(m, sphere(0.06, 0.035, 0.02, 8, 6), B.torso, 0, 0.41, 0.06, SKIN);
-  }
+  // ---- 体(なめらかに曲がる・距離関数で彫った形。body.js) ----
+  if (job !== "arachne") { m.body = buildBody(bodyPaint(job, O), { build: job === "heavy" || job === "axe" ? { thick: 1.08 } : null }); m.invBind = INV_BIND; }
+  else { m.body = buildBody(bodyPaint(job, O), { build: { noLegs: true } }); m.invBind = INV_BIND; }   // アラクネ: 下は蜘蛛
   if (job === "samurai") { // えり(重ね)
     part(m, box(0.04, 0.3, 0.012), B.torso, 0.035, 0.27, 0.098, top2, { rz: 0.42, rx: -0.12 });
     part(m, box(0.04, 0.3, 0.012), B.torso, -0.035, 0.27, 0.1, top2, { rz: -0.42, rx: -0.12 });
@@ -190,20 +211,18 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   if (job === "healer") { part(m, box(0.06, 0.02, 0.012), B.torso, 0, 0.3, 0.105, C(0x5ab86a)); part(m, box(0.02, 0.06, 0.012), B.torso, 0, 0.3, 0.106, C(0x5ab86a)); }
   if (job === "hunter") { part(m, box(0.035, 0.42, 0.014), B.torso, 0.03, 0.2, 0.1, C(0x6a4a2c), { rz: 0.62 }); part(m, cyl(0.05, 0.055, 0.42, 8), B.cape, 0.1, -0.42, -0.02, C(0x6a4a2c), { rz: 0.25 }); for (let k = 0; k < 4; k++) part(m, cyl(0.006, 0.006, 0.18, 4), B.cape, 0.08 + k * 0.012, -0.12, -0.02, C(0xf0f0f0), { rz: 0.25 }); }
   if (job === "arachne") part(m, sphere(0.04, 0.05, 0.02, 8, 5), B.torso, 0, 0.3, 0.105, C(0xe060ff), { glow: 1 });
-  // ---- 頭 ----
-  part(m, sphere(0.14, 0.158, 0.145, 16, 12), B.head, 0, 0.15, 0, SKIN);
-  part(m, sphere(0.1, 0.08, 0.1, 12, 8), B.head, 0, 0.075, 0.03, SKIN);                // あご
-  for (const s of [1, -1]) part(m, sphere(0.02, 0.035, 0.025, 6, 5), B.head, s * 0.14, 0.13, 0.0, SKIN); // 耳
-  // 目(アニメ: 大きい・たて長)
-  for (const s of [1, -1]) {
-    part(m, sphere(0.034, 0.044, 0.012, 10, 7), B.head, s * 0.055, 0.135, 0.132, C(0xffffff));
-    part(m, sphere(0.026, 0.038, 0.012, 10, 7), B.head, s * 0.054, 0.131, 0.137, eye, { glow: 1 });
-    part(m, sphere(0.013, 0.02, 0.01, 8, 5), B.head, s * 0.054, 0.128, 0.142, shade(eye, 0.45));
-    part(m, sphere(0.009, 0.009, 0.006, 6, 4), B.head, s * 0.047, 0.146, 0.147, C(0xffffff), { glow: 1 });
-    part(m, box(0.058, 0.008, 0.01), B.head, s * 0.056, 0.176, 0.13, shade(hair, 0.45), { rz: s * 0.12 });   // まつげ(髪の色を濃くした色)
-    part(m, sphere(0.022, 0.011, 0.006, 6, 4), B.head, s * 0.085, 0.09, 0.122, C(0xffb2bc));             // ほお
-  }
-  part(m, box(0.022, 0.005, 0.006), B.head, 0, 0.06, 0.128, C(0xc0606a));                   // 口
+  // ---- 頭(なめらかな顔の形+目・まゆ・口の絵) ----
+  // 顔の陰はアニメのように: 法線を丸い頭の向きにそろえる(鼻やほおで変な影が出ないように)・陰をうすく
+  { const G = headGeo().G, base = m.n;
+    for (let v = 0; v < G.nV; v++) {
+      const x = G.pos[v * 3], y = G.pos[v * 3 + 1], z = G.pos[v * 3 + 2];
+      let nx = x / 0.0169, ny = (y - 0.15) / 0.0225, nz = (z + 0.01) / 0.0196; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
+      const ear = Math.abs(x) > 0.118 && Math.abs(z) < 0.04, k = ear ? 0.15 : 0.82;
+      let ax = G.N[v * 3] * (1 - k) + nx * k, ay = G.N[v * 3 + 1] * (1 - k) + ny * k, az = G.N[v * 3 + 2] * (1 - k) + nz * k; const L2 = Math.hypot(ax, ay, az) || 1;
+      m.vert(x, y, z, ax / L2, ay / L2, az / L2, SKIN, B.head, -3);
+    }
+    m.idx.pushArr(G.tri, base); }
+  faceDecals(m, B.head, eye, hair, SKIN);
   // 髪: 頭のかぶり + 前髪の房 + 横の房 + 後ろの長い髪 + アホ毛
   hairShell(m, hair);
   part(m, STRAND(0.12, 0.012, 0.008), B.head, 0.01, 0.335, 0.02, hair, { rz: 2.6, rx: 0.3 });   // アホ毛
@@ -223,12 +242,11 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   if (job === "arachne") for (const s of [1, -1]) for (let k = 0; k < 2; k++) part(m, sphere(0.012, 0.012, 0.006, 5, 4), B.head, s * (0.02 + k * 0.03), 0.2 + k * 0.01, 0.135, C(0xe060ff), { glow: 1 });
   // ---- 腕 ----
   const sleeveCol = bare ? SKIN : top;
+  void sleeveCol;
+  const handCol = ["fighter"].includes(job) ? C(0xf2efe6) : ["ninja", "thief", "sniper"].includes(job) ? C(O.top) : SKIN;
   for (const [u, l, s] of [[B.uaL, B.laL, 1], [B.uaR, B.laR, -1]]) {
-    part(m, limb(0.27, 0.045, 0.036, 0.004), u, 0, 0, 0, sleeveCol);
-    part(m, limb(0.24, 0.035, 0.026, 0.006), l, 0, 0, 0, job === "ninja" || job === "samurai" ? top : SKIN);
-    // 手
-    part(m, sphere(0.032, 0.042, 0.022, 8, 6), l, 0, -0.27, 0.004, SKIN);
-    part(m, sphere(0.011, 0.024, 0.011, 6, 4), l, s * 0.025, -0.255, 0.018, SKIN, { rz: s * 0.6 });
+    // 手(指まで)。武器を持つ手はにぎる
+    addGeo(m, buildHand(s, s < 0 || job === "archer" || job === "hunter" ? 0.95 : 0.4), l, handCol);
     if (job === "samurai" || job === "saint") part(m, SKIRT(0.24, 0.05, 0.09, 12), u, 0, -0.05, 0, job === "saint" ? top : top2);   // 広いそで
     if (job === "archer") part(m, cyl(0.032, 0.034, 0.12, 8), l, 0, -0.22, 0, C(0x5a3e2c));   // 小手
     if (job === "ninja") part(m, cyl(0.032, 0.036, 0.13, 8), l, 0, -0.22, 0, C(0x5a5070));
@@ -236,20 +254,11 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
     if (job === "hunter" || job === "sniper" || job === "thief") part(m, cyl(0.032, 0.034, 0.12, 8), l, 0, -0.22, 0, C(0x5a3e2c));
     if (job === "fighter") part(m, cyl(0.034, 0.034, 0.06, 8), l, 0, -0.24, 0, C(0xf2efe6));
     if (job === "elem" || job === "healer" || job === "puppet" || job === "bard") part(m, SKIRT(0.2, 0.045, 0.08, 12), u, 0, -0.06, 0, top);
-    if (bare) part(m, cyl(0.048, 0.05, 0.03, 8), u, 0, -0.02, 0, top);
   }
   // ---- 脚 ----
   const legCol = bare ? SKIN : pants;
   if (job === "arachne") spiderBody(m, pants, C(O.sash));
-  else for (const [u, l] of [[B.ulL, B.llL], [B.ulR, B.llR]]) {
-    part(m, limb(0.4, 0.068, 0.046, 0.006), u, 0, 0, 0, legCol);
-    part(m, limb(0.38, 0.044, 0.03, 0.012), l, 0, 0, 0, legCol);
-    // 靴
-    part(m, loft([{ y: 0, rx: 0.04, rz: 0.04, z: -0.01 }, { y: 0.03, rx: 0.044, rz: 0.05, z: 0.02 }, { y: 0.06, rx: 0.042, rz: 0.045, z: 0.02 }, { y: 0.1, rx: 0.036, rz: 0.035 }], 10, true, true), l, 0, -0.42, 0.0, shoe);
-    part(m, sphere(0.04, 0.03, 0.06, 8, 5), l, 0, -0.395, 0.05, shoe);
-    if (bare) part(m, limb(0.12, 0.072, 0.066), u, 0, 0, 0, pants);            // 短いズボン
-    if (job === "archer" || job === "ninja") part(m, cyl(0.04, 0.046, 0.2, 8), l, 0, -0.36, 0, job === "archer" ? C(0x5a3e2c) : C(0x463c5a)); // ブーツ・脚絆
-  }
+  void legCol; void shoe; void bare;
   if (job === "samurai") { // 袴(左右に広い)
     for (const s of [1, -1]) part(m, SKIRT(0.78, 0.09, 0.13, 12), B.root, s * 0.07, -0.02, 0, pants);
     part(m, HIPS(1.08), B.root, 0, 0, 0, pants);
@@ -270,8 +279,11 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
     else part(m, loft([{ y: -0.9, rx: 0.24, rz: 0.03 }, { y: -0.4, rx: 0.2, rz: 0.04 }, { y: 0.0, rx: 0.15, rz: 0.04 }], 12, false, false), B.cape, 0, 0, 0, C(O.cape));
   }
   weaponParts(m, job, tier);
+  // 頭を小さく(人らしい頭身に): 頭と髪の骨の形を 0.84 倍
+  { const P = m.p.a, Bn = m.bone.a; for (let v = 0; v < m.n; v++) if (Bn[v] === B.head || Bn[v] === B.hair) { P[v * 3] *= HEAD_K; P[v * 3 + 1] *= HEAD_K; P[v * 3 + 2] *= HEAD_K; } }
   return m;
 }
+export const HEAD_K = 0.84;
 // アラクネの下半身: 蜘蛛の腹と8本の脚(脚は歩くと動く骨に付ける)
 function spiderBody(m, body, mark) {
   part(m, sphere(0.16, 0.13, 0.17, 12, 8), B.root, 0, -0.02, 0, body);
@@ -287,102 +299,144 @@ function spiderBody(m, body, mark) {
     part(m, limb(L2, 0.026, 0.01), B.root, kx, ky, kz, body, { rz: s * 0.32, ry });
   }
 }
+// ---- 武器(刃は斜めにけずった板、柄は巻いたひも、弓はなめらかな曲線) ----
+const STEEL = 0xdfe6ee, STEEL2 = 0xb8c0cc, GOLD = 0xc8a040, DKW = 0x30243a;
+// 刃の形: z0→z1 の長さ、根元の幅 w0・先の幅 w1、反り sori、切っ先の長さ tip。y=0 が中心線
+function bladePoly(z0, z1, w0, w1, sori = 0, tip = 0.08, n = 10) {
+  const up = [], dn = [], L = z1 - tip - z0;
+  for (let k = 0; k <= n; k++) { const t = k / n, z = z0 + L * t, c = sori * t * t, w = (w0 + (w1 - w0) * t) / 2; up.push([c + w, z]); dn.push([c - w, z]); }
+  const ct = sori, wt = w1 / 2;
+  return [...dn, [ct - wt * 0.3, z1 - tip * 0.35], [ct + wt * 0.55, z1], ...up.reverse()].map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]);
+}
+function edgeBand(z0, z1, w0, w1, sori, y0, y1, n = 10) { // 刃の上の細い帯(光る線)
+  const a = [], b = [];
+  for (let k = 0; k <= n; k++) { const t = k / n, z = z0 + (z1 - z0) * t, c = sori * t * t, w = (w0 + (w1 - w0) * t) / 2; a.push([c + w * y0, z]); b.push([c + w * y1, z]); }
+  return [...a, ...b.reverse()].map((p) => [+p[0].toFixed(4), +p[1].toFixed(4)]);
+}
+// 柄(ひもを巻いたでこぼこ)。z0→z1
+function wrapGrip(z0, z1, r, bumps = 8) { const P = []; const n = bumps * 2; for (let k = 0; k <= n; k++) P.push([0, 0, +(z0 + (z1 - z0) * k / n).toFixed(4), +(r * (k % 2 ? 1.0 : 0.86)).toFixed(4)]); return tube(P, 8); }
+function ringT(r, rr, n = 14) { const P = []; for (let k = 0; k <= n; k++) { const a = k / n * TAU; P.push([0, +(Math.sin(a) * r).toFixed(4), +(Math.cos(a) * r).toFixed(4), rr]); } return tube(P, 6); }
+function ovalPoly(ry, rz, n = 16, sq = 0) { const P = []; for (let k = 0; k < n; k++) { const a = k / n * TAU, c = Math.cos(a), s = Math.sin(a); const e = sq ? 1 / Math.pow(Math.pow(Math.abs(c), 2 + sq) + Math.pow(Math.abs(s), 2 + sq), 1 / (2 + sq)) : 1; P.push([+(s * ry * e).toFixed(4), +(c * rz * e).toFixed(4)]); } return P; }
+// 弓の形(y が上下)。r=曲がり、L=半分の長さ、反り返りの先
+function bowPath(L, bend, recurve, rBase, rTip, n = 14) {
+  const P = [];
+  for (let k = -n; k <= n; k++) { const t = k / n, y = t * L, a = Math.abs(t); let z = -bend * (1 - Math.cos(t * 1.3)) / (1 - Math.cos(1.3)); z += recurve * Math.max(0, a - 0.8) ** 2 * 25; P.push([0, +y.toFixed(4), +z.toFixed(4), +(rBase + (rTip - rBase) * a ** 1.5).toFixed(4)]); }
+  return P;
+}
 function weaponParts(m, job, tier) {
   const tc = C(TIER_COL[tier] || TIER_COL[0]);
-  const W = B.wep;
-  if (job === "samurai") { // 刀(手の中、刃は前へ)
-    part(m, cyl(0.016, 0.016, 0.22, 6), W, 0, -0.06, 0, C(0x30243a), { rx: Math.PI / 2 });
-    part(m, cyl(0.04, 0.04, 0.015, 8), W, 0, 0, 0.16, C(0xc8a040), { rx: Math.PI / 2 });
-    part(m, box(0.016, 0.03, 0.82), W, 0, 0, 0.58, C(0xe8eef6));
-    part(m, box(0.006, 0.012, 0.82), W, 0, 0.018, 0.58, tc, { glow: 1 });
+  const W = B.wep, Lh = B.wepL, X = { ry: Math.PI / 2 };
+  if (job === "samurai") { // 刀(反りのある片刃・つば・巻いた柄)
+    part(m, wrapGrip(-0.17, 0.14, 0.017, 9), W, 0, 0, 0, C(DKW));
+    part(m, cyl(0.019, 0.019, 0.02, 8), W, 0, 0, -0.175, C(GOLD), { rx: Math.PI / 2 });          // かしら
+    part(m, slab(ovalPoly(0.045, 0.04, 18, 1.2), 0.012, 0.003), W, 0, 0, 0.155, C(0x3a3020), X); // つば
+    part(m, ringT(0.034, 0.003, 18), W, 0, 0, 0.155, C(GOLD), X);
+    part(m, box(0.014, 0.034, 0.03), W, 0, 0, 0.178, C(GOLD));                                  // はばき
+    const bp = bladePoly(0.17, 1.0, 0.034, 0.028, 0.035, 0.07);
+    part(m, slab(bp, 0.011, 0.009), W, 0, 0, 0, C(STEEL));
+    part(m, slab(edgeBand(0.19, 0.92, 0.034, 0.028, 0.035, -0.62, -0.38), 0.0125, 0.001), W, 0, 0, 0, tc, { glow: 1 }); // 刃文(光る)
   } else if (job === "ninja") { // クナイ(両手)
-    for (const w of [B.wep, B.wepL]) {
-      part(m, cyl(0.014, 0.014, 0.12, 6), w, 0, -0.02, 0, C(0x30243a), { rx: Math.PI / 2 });
-      part(m, cyl(0.03, 0.0, 0.26, 4), w, 0, 0, 0.1, C(0xb8c0cc), { rx: Math.PI / 2 });
-      part(m, cyl(0.012, 0.0, 0.26, 4), w, 0, 0.004, 0.1, tc, { rx: Math.PI / 2, glow: 1 });
-      part(m, cyl(0.025, 0.025, 0.01, 8, false), w, 0, 0, -0.1, C(0xd0d0d0), { rx: Math.PI / 2 });
+    for (const w of [B.wep, Lh]) {
+      part(m, wrapGrip(-0.07, 0.06, 0.012, 5), w, 0, 0, 0, C(DKW));
+      part(m, ringT(0.025, 0.004, 14), w, 0, 0, -0.098, C(0xd0d0d0), X);
+      const leaf = [[0, 0.06], [0.026, 0.12], [0.022, 0.2], [0, 0.34], [-0.022, 0.2], [-0.026, 0.12]];
+      part(m, slab(leaf, 0.012, 0.01), w, 0, 0, 0, C(STEEL2));
+      part(m, slab([[0, 0.08], [0.006, 0.14], [0, 0.29], [-0.006, 0.14]], 0.0135, 0.001), w, 0, 0, 0, tc, { glow: 1 });
     }
-  } else if (job === "archer") { // 魔法弓(左手)
-    const L = B.wepL;
-    for (let k = -4; k <= 4; k++) {
-      const a = k * 0.17, r = 0.5;
-      part(m, box(0.03, 0.12, 0.03), L, 0, Math.sin(a) * r, Math.cos(a) * r * 0.35 - 0.12, k === 0 ? C(0x5a3e2c) : C(0x2a6658), { rx: -a * 0.35 });
-    }
-    part(m, sphere(0.035, 0.035, 0.035, 6, 4), L, 0, 0.5, 0.03, tc, { glow: 1 });
-    part(m, sphere(0.035, 0.035, 0.035, 6, 4), L, 0, -0.5, 0.03, tc, { glow: 1 });
-    part(m, box(0.006, 1.0, 0.006), L, 0, 0, -0.17, tc, { glow: 1 });   // 弦(光る)
-  } else if (job === "swordsman") { // 長剣
-    part(m, cyl(0.018, 0.018, 0.18, 6), W, 0, -0.04, 0, C(0x4a3424), { rx: Math.PI / 2 });
-    part(m, box(0.2, 0.03, 0.04), W, 0, 0, 0.09, C(0xc8a040));
-    part(m, box(0.06, 0.018, 0.82), W, 0, 0, 0.53, C(0xdfe6ee));
-    part(m, box(0.012, 0.022, 0.8), W, 0, 0, 0.53, tc, { glow: 1 });
+  } else if (job === "archer") { // 魔法弓(左手・反り返った弓)
+    part(m, tube(bowPath(0.52, 0.16, 0.012, 0.016, 0.009), 7), Lh, 0, 0, 0.04, C(0x2a6658));
+    part(m, wrapGrip(-0.06, 0.06, 0.02, 4), Lh, 0, 0, 0.04, C(0x5a3e2c), { rx: -Math.PI / 2 });
+    for (const s of [1, -1]) part(m, sphere(0.022, 0.022, 0.022, 8, 6), Lh, 0, s * 0.52, 0.04 - 0.16 + 0.012 * 1, tc, { glow: 1 });
+    part(m, slab([[0, 0.0], [0.05, 0.04], [0.02, 0.05], [0, 0.12], [-0.02, 0.05], [-0.05, 0.04]], 0.01, 0.006), Lh, 0, 0.06, 0.03, C(0x7ad8c0), { rx: Math.PI / 2 }); // 飾り
+    part(m, tube([[0, 0.51, -0.12, 0.0028], [0, 0, -0.12, 0.0028], [0, -0.51, -0.12, 0.0028]], 4), Lh, 0, 0, 0, tc, { glow: 1 }); // 弦(光る)
+  } else if (job === "swordsman") { // 長剣(両刃・十字のつば・柄頭)
+    part(m, wrapGrip(-0.13, 0.07, 0.017, 6), W, 0, 0, 0, C(0x4a3424));
+    part(m, sphere(0.026, 0.026, 0.026, 10, 8), W, 0, 0, -0.145, C(GOLD));
+    part(m, slab([[0.11, 0.07], [0.12, 0.085], [0.06, 0.1], [0, 0.112], [-0.06, 0.1], [-0.12, 0.085], [-0.11, 0.07], [-0.05, 0.08], [0, 0.074], [0.05, 0.08]], 0.03, 0.008), W, 0, 0, 0, C(GOLD));
+    const bp = [[-0.03, 0.1], [-0.027, 0.8], [0, 0.95], [0.027, 0.8], [0.03, 0.1]];
+    part(m, slab(bp, 0.013, 0.012), W, 0, 0, 0, C(STEEL));
+    part(m, slab([[-0.0045, 0.12], [-0.004, 0.78], [0, 0.82], [0.004, 0.78], [0.0045, 0.12]], 0.0145, 0.001), W, 0, 0, 0, tc, { glow: 1 }); // みぞ(光る)
   } else if (job === "fighter") { // ナックル(両手)
-    for (const w of [B.wep, B.wepL]) { part(m, box(0.09, 0.05, 0.07), w, 0, -0.02, 0.0, C(0x5a4a3a)); for (let k = -1; k <= 1; k++) part(m, sphere(0.018, 0.018, 0.018, 5, 4), w, k * 0.03, -0.01, 0.04, tc, { glow: 1 }); }
+    for (const w of [B.wep, Lh]) {
+      part(m, slab([[-0.04, -0.03], [0.04, -0.03], [0.05, 0.02], [0.03, 0.05], [-0.03, 0.05], [-0.05, 0.02]], 0.085, 0.012), w, 0, -0.02, 0.0, C(0x5a4a3a), { rz: Math.PI / 2 });
+      for (let k = -1; k <= 1; k++) part(m, sphere(0.017, 0.017, 0.02, 8, 6), w, k * 0.028, -0.01, 0.048, C(0xc8c8d0));
+      part(m, sphere(0.012, 0.012, 0.012, 6, 4), w, 0, 0.02, 0.05, tc, { glow: 1 });
+    }
   } else if (job === "thief") { // ダガー
-    part(m, cyl(0.014, 0.014, 0.11, 6), W, 0, -0.02, 0, C(0x30243a), { rx: Math.PI / 2 });
-    part(m, box(0.08, 0.02, 0.025), W, 0, 0, 0.06, C(0x8a8a96));
-    part(m, cyl(0.03, 0.0, 0.3, 4), W, 0, 0, 0.22, C(0xc8d0dc), { rx: Math.PI / 2 });
-    part(m, cyl(0.01, 0.0, 0.3, 4), W, 0, 0.004, 0.22, tc, { rx: Math.PI / 2, glow: 1 });
+    part(m, wrapGrip(-0.08, 0.04, 0.013, 5), W, 0, 0, 0, C(DKW));
+    part(m, sphere(0.017, 0.017, 0.017, 8, 6), W, 0, 0, -0.09, C(0x8a8a96));
+    part(m, slab([[0.045, 0.045], [0.05, 0.058], [0, 0.066], [-0.05, 0.058], [-0.045, 0.045], [0, 0.05]], 0.022, 0.006), W, 0, 0, 0, C(0x8a8a96));
+    part(m, slab([[-0.02, 0.06], [-0.016, 0.24], [0.004, 0.36], [0.02, 0.2], [0.022, 0.06]], 0.011, 0.009), W, 0, 0, 0, C(0xc8d0dc));
+    part(m, slab([[-0.003, 0.08], [-0.002, 0.24], [0.003, 0.3], [0.004, 0.08]], 0.0125, 0.001), W, 0, 0, 0, tc, { glow: 1 });
   } else if (job === "heavy") { // 斧と大盾
-    part(m, cyl(0.02, 0.02, 0.62, 6), W, 0, 0, 0.18, C(0x5a3e2c), { rx: Math.PI / 2 });
-    part(m, box(0.02, 0.22, 0.16), W, 0, 0.09, 0.42, C(0xb8c0cc));
-    part(m, box(0.024, 0.2, 0.02), W, 0, 0.09, 0.5, tc, { glow: 1 });
-    const L = B.wepL;
-    part(m, box(0.5, 0.75, 0.06), L, 0, 0.05, 0.12, C(0x2a4a8a));
-    part(m, box(0.54, 0.79, 0.04), L, 0, 0.05, 0.1, C(0xc0c8d2));
-    part(m, sphere(0.07, 0.07, 0.03, 8, 5), L, 0, 0.08, 0.16, tc, { glow: 1 });
-  } else if (job === "axe") { // 巨斧(両手)
-    part(m, cyl(0.024, 0.024, 1.2, 6), W, 0, 0, 0.3, C(0x4a3424), { rx: Math.PI / 2 });
-    part(m, box(0.03, 0.42, 0.3), W, 0, 0.16, 0.8, C(0xb8c0cc));
-    part(m, box(0.03, 0.28, 0.2), W, 0, -0.12, 0.84, C(0xa0a8b4));
-    part(m, box(0.034, 0.44, 0.03), W, 0, 0.16, 0.95, tc, { glow: 1 });
+    part(m, tube([[0, 0, -0.14, 0.019], [0, 0, 0.5, 0.019]], 8), W, 0, 0, 0, C(0x7a5232)); part(m, wrapGrip(-0.1, 0.1, 0.021, 5), W, 0, 0, 0, C(0x3a2a1a));
+    part(m, cyl(0.026, 0.026, 0.06, 8), W, 0, 0, 0.47, C(0x6a707a), { rx: Math.PI / 2 });
+    part(m, slab([[0.02, 0.4], [0.07, 0.38], [0.2, 0.33], [0.24, 0.43], [0.22, 0.52], [0.18, 0.58], [0.06, 0.53], [0.02, 0.52]], 0.024, 0.012), W, 0, 0, 0, C(STEEL2));
+    part(m, slab([[0.2, 0.34], [0.215, 0.36], [0.235, 0.43], [0.215, 0.51], [0.185, 0.565], [0.205, 0.43]], 0.026, 0.001), W, 0, 0, 0, tc, { glow: 1 });
+    // 大盾(角の丸い板+ふち+まん中の丸)
+    part(m, slab(ovalPoly(0.39, 0.26, 28, 6), 0.05, 0.02), Lh, 0, 0.05, 0.11, C(0xc0c8d2), X);
+    part(m, slab(ovalPoly(0.36, 0.235, 28, 6), 0.062, 0.018), Lh, 0, 0.05, 0.11, C(0x2a4a8a), X);
+    part(m, slab([[0, -0.2], [0.02, 0], [0, 0.26], [-0.02, 0]], 0.068, 0.004), Lh, 0, 0.05, 0.11, C(0xc0c8d2), { ry: Math.PI / 2, rx: Math.PI / 2 });
+    part(m, sphere(0.06, 0.06, 0.03, 12, 8), Lh, 0, 0.08, 0.145, tc, { glow: 1 });
+  } else if (job === "axe") { // 巨斧(両手・両刃)
+    part(m, tube([[0, 0, -0.32, 0.023], [0, 0, 0.9, 0.023]], 8), W, 0, 0, 0, C(0x6a4a2c)); part(m, wrapGrip(-0.12, 0.12, 0.025, 6), W, 0, 0, 0, C(0x2a1e16));
+    part(m, cyl(0.03, 0.03, 0.12, 8), W, 0, 0, 0.84, C(0x6a707a), { rx: Math.PI / 2 });
+    for (const s of [1, -1]) {
+      const P = [[0.02, 0.76], [0.1, 0.72], [0.28, 0.62], [0.34, 0.8], [0.33, 0.96], [0.28, 1.06], [0.1, 0.92], [0.02, 0.9]].map(([y, z]) => [y * s * (s < 0 ? 0.8 : 1), z]);
+      part(m, slab(P, 0.03, 0.016), W, 0, 0, 0, C(s > 0 ? 0xb8c0cc : 0xa0a8b4));
+    }
+    part(m, slab([[0.28, 0.63], [0.3, 0.66], [0.325, 0.8], [0.315, 0.95], [0.285, 1.04], [0.31, 0.8]], 0.032, 0.001), W, 0, 0, 0, tc, { glow: 1 });
+    part(m, slab([[0, 0.9], [0.03, 0.96], [0, 1.08], [-0.03, 0.96]], 0.03, 0.01), W, 0, 0, 0, C(STEEL2)); // 先のとげ
   } else if (job === "arachne") { // 牙の爪(両手)
-    for (const w of [B.wep, B.wepL]) part(m, cyl(0.025, 0.0, 0.22, 5), w, 0, -0.03, 0.08, C(0x6a3a7a), { rx: 1.2 });
-    part(m, sphere(0.025, 0.025, 0.025, 6, 4), B.wep, 0, -0.03, 0.04, tc, { glow: 1 });
+    for (const w of [B.wep, Lh]) { const P = []; for (let k = 0; k <= 8; k++) { const t = k / 8; P.push([0, +(-0.03 - Math.sin(t * 1.4) * 0.06).toFixed(4), +(0.03 + t * 0.2).toFixed(4), +(0.024 * (1 - t) + 0.002).toFixed(4)]); } part(m, tube(P, 7), w, 0, 0, 0, C(0x6a3a7a)); }
+    part(m, sphere(0.025, 0.025, 0.025, 8, 6), B.wep, 0, -0.03, 0.04, tc, { glow: 1 });
   } else if (job === "hunter") { // 長弓(左手・木)
-    const L = B.wepL;
-    for (let k = -5; k <= 5; k++) { const a = k * 0.15, rr = 0.6; part(m, box(0.03, 0.12, 0.035), L, 0, Math.sin(a) * rr, Math.cos(a) * rr * 0.3 - 0.12, k === 0 ? C(0x3a2a1a) : C(0x7a5232), { rx: -a * 0.3 }); }
-    part(m, box(0.005, 1.1, 0.005), L, 0, 0, -0.15, C(0xf0f0e0));
-    part(m, sphere(0.03, 0.03, 0.03, 6, 4), L, 0, 0, -0.08, tc, { glow: 1 });
+    part(m, tube(bowPath(0.62, 0.13, 0.0, 0.017, 0.01), 7), Lh, 0, 0, 0.0, C(0x7a5232));
+    part(m, wrapGrip(-0.07, 0.07, 0.021, 4), Lh, 0, 0, 0.0, C(0x3a2a1a), { rx: -Math.PI / 2 });
+    part(m, tube([[0, 0.61, -0.13, 0.0024], [0, 0, -0.13, 0.0024], [0, -0.61, -0.13, 0.0024]], 4), Lh, 0, 0, 0, C(0xf0f0e0));
+    part(m, sphere(0.022, 0.022, 0.022, 8, 6), Lh, 0, 0.08, 0.0, tc, { glow: 1 });
   } else if (job === "sniper") { // クロスボウ(右手)
-    part(m, box(0.06, 0.07, 0.6), W, 0, 0.02, 0.2, C(0x5a3e2c));
-    part(m, box(0.7, 0.04, 0.05), W, 0, 0.05, 0.42, C(0x3a3a44));
-    part(m, box(0.04, 0.05, 0.14), W, 0, 0.09, 0.1, C(0x2a2a30));
-    part(m, box(0.005, 0.005, 0.4), W, 0.3, 0.05, 0.25, C(0xe0e0e0), { ry: -0.6 });
-    part(m, box(0.005, 0.005, 0.4), W, -0.3, 0.05, 0.25, C(0xe0e0e0), { ry: 0.6 });
-    part(m, box(0.02, 0.02, 0.4), W, 0, 0.065, 0.3, tc, { glow: 1 });
+    part(m, slab([[-0.05, -0.08], [0.01, -0.08], [0.03, 0.05], [0.04, 0.5], [0.0, 0.52], [-0.01, 0.12], [-0.08, 0.06], [-0.09, -0.04]], 0.05, 0.01), W, 0, 0.0, 0, C(0x5a3e2c));
+    part(m, box(0.02, 0.02, 0.44), W, 0, 0.05, 0.27, C(0x3a3a44));
+    { const P = []; for (let k = -8; k <= 8; k++) { const t = k / 8; P.push([+(t * 0.36).toFixed(4), 0.05, +(0.47 - Math.abs(t) ** 1.6 * 0.12).toFixed(4), +(0.014 - Math.abs(t) * 0.006).toFixed(4)]); } part(m, tube(P, 6), W, 0, 0, 0, C(0x3a3a44)); }
+    part(m, tube([[0.355, 0.05, 0.352, 0.0022], [0, 0.05, 0.16, 0.0022], [-0.355, 0.05, 0.352, 0.0022]], 4), W, 0, 0, 0, C(0xe0e0e0));
+    part(m, cyl(0.022, 0.022, 0.18, 10), W, 0, 0.1, 0.12, C(0x2a2a30), { rx: Math.PI / 2 });   // スコープ
+    part(m, cyl(0.016, 0.016, 0.005, 10), W, 0, 0.1, 0.212, tc, { glow: 1, rx: Math.PI / 2 });
+    part(m, box(0.008, 0.008, 0.36), W, 0, 0.066, 0.3, tc, { glow: 1 });
   } else if (job === "puppet") { // 浮かぶ人形3体と糸
     for (let k = 0; k < 3; k++) {
       const a = k / 3 * Math.PI * 2, px = Math.cos(a) * 0.45, pz = Math.sin(a) * 0.3 - 0.05, py = 0.55 + (k % 2) * 0.08;
-      part(m, sphere(0.06, 0.07, 0.06, 8, 6), B.torso, px, py + 0.1, pz, C(0xf6e2d6));
-      part(m, SKIRT(0.12, 0.03, 0.08, 10), B.torso, px, py + 0.04, pz, k === 1 ? C(0x4a7ad0) : C(0xd070a8));
-      part(m, sphere(0.065, 0.03, 0.065, 8, 4), B.torso, px, py + 0.15, pz, k === 2 ? C(0xf0d060) : C(0x6a3a2a));
-      part(m, sphere(0.012, 0.012, 0.012, 4, 3), B.torso, px, py + 0.1, pz + 0.055, tc, { glow: 1 });
+      part(m, sphere(0.06, 0.07, 0.06, 12, 8), B.torso, px, py + 0.1, pz, C(0xf6e2d6));
+      part(m, SKIRT(0.12, 0.03, 0.08, 14), B.torso, px, py + 0.04, pz, k === 1 ? C(0x4a7ad0) : C(0xd070a8));
+      part(m, sphere(0.065, 0.03, 0.065, 12, 6), B.torso, px, py + 0.15, pz, k === 2 ? C(0xf0d060) : C(0x6a3a2a));
+      part(m, sphere(0.012, 0.012, 0.012, 6, 4), B.torso, px, py + 0.1, pz + 0.055, tc, { glow: 1 });
     }
     part(m, box(0.004, 0.25, 0.004), W, 0, 0.12, 0, C(0xf0f0ff), { glow: 1 });
-  } else if (job === "elem") { // 魔導の杖
-    part(m, cyl(0.016, 0.02, 1.3, 6), W, 0, -0.45, 0, C(0x5a3a2a));
-    for (let k = 0; k < 3; k++) part(m, cyl(0.035, 0.0, 0.12, 4), W, Math.cos(k * 2.1) * 0.04, 0.85, Math.sin(k * 2.1) * 0.04, C(0x8a6a4a), { rz: Math.cos(k * 2.1) * 0.5, rx: Math.sin(k * 2.1) * 0.5 });
-    part(m, sphere(0.06, 0.08, 0.06, 8, 6), W, 0, 0.92, 0, C(0x5ae0ff), { glow: 1 });
-    part(m, sphere(0.025, 0.025, 0.025, 6, 4), W, 0, 0.78, 0, tc, { glow: 1 });
+  } else if (job === "elem") { // 魔導の杖(ねじれた木の先に光る石)
+    { const P = []; for (let k = 0; k <= 14; k++) { const t = k / 14; P.push([+(Math.sin(t * 9) * 0.006).toFixed(4), +(-0.45 + t * 1.27).toFixed(4), +(Math.cos(t * 9) * 0.006).toFixed(4), +(0.021 - t * 0.006).toFixed(4)]); } part(m, tube(P, 7), W, 0, 0, 0, C(0x7a5232)); }
+    for (let k = 0; k < 3; k++) { const a = k * 2.1, P = []; for (let q = 0; q <= 6; q++) { const t = q / 6; P.push([+(Math.cos(a) * (0.015 + Math.sin(t * 3) * 0.05)).toFixed(4), +(0.8 + t * 0.2).toFixed(4), +(Math.sin(a) * (0.015 + Math.sin(t * 3) * 0.05)).toFixed(4), +(0.011 * (1 - t) + 0.003).toFixed(4)]); } part(m, tube(P, 6), W, 0, 0, 0, C(0x8a6a4a)); }
+    part(m, sphere(0.055, 0.075, 0.055, 12, 10), W, 0, 0.92, 0, C(0x5ae0ff), { glow: 1 });
+    part(m, sphere(0.025, 0.025, 0.025, 8, 6), W, 0, 0.78, 0, tc, { glow: 1 });
   } else if (job === "healer") { // ヒーラーの杖
-    part(m, cyl(0.018, 0.018, 1.3, 6), W, 0, -0.45, 0, C(0xf0ead8));
-    part(m, cyl(0.08, 0.08, 0.02, 12, false), W, 0, 0.88, 0, C(0xe8c050), { rx: Math.PI / 2 });
-    part(m, sphere(0.06, 0.06, 0.06, 8, 6), W, 0, 0.88, 0, C(0x7ae08a), { glow: 1 });
-    part(m, sphere(0.025, 0.025, 0.025, 6, 4), W, 0, 0.76, 0, tc, { glow: 1 });
+    part(m, tube([[0, -0.45, 0, 0.018], [0, 0.2, 0, 0.018], [0, 0.82, 0, 0.016]], 8), W, 0, 0, 0, C(0xf0ead8));
+    part(m, ringT(0.08, 0.008, 22), W, 0, 0.88, 0, C(0xe8c050), { rz: Math.PI / 2, ry: Math.PI / 2 });
+    for (const s of [1, -1]) part(m, slab([[0, 0], [0.03, 0.02], [0.05, 0.07], [0.02, 0.06]], 0.008, 0.003), W, s * 0.03, 0.78, 0, C(0x6ad07a), { ry: Math.PI / 2, rz: s * 0.8 });
+    part(m, sphere(0.055, 0.055, 0.055, 12, 10), W, 0, 0.88, 0, C(0x7ae08a), { glow: 1 });
+    part(m, sphere(0.025, 0.025, 0.025, 8, 6), W, 0, 0.76, 0, tc, { glow: 1 });
   } else if (job === "bard") { // ハープ(左手)
-    const L = B.wepL;
-    for (let k = 0; k < 7; k++) { const a = k / 6 * 2.4 - 0.4; part(m, box(0.03, 0.09, 0.03), L, 0, 0.1 + Math.sin(a) * 0.22, 0.1 + Math.cos(a) * 0.18, C(0x8a5a2a), { rx: -a }); }
-    part(m, box(0.03, 0.46, 0.03), L, 0, 0.12, -0.02, C(0x7a4a22));
-    for (let k = 0; k < 5; k++) part(m, box(0.004, 0.34 - k * 0.04, 0.004), L, 0, 0.1, 0.02 + k * 0.05, C(0xf0e6c0));
-    part(m, sphere(0.035, 0.035, 0.035, 6, 4), L, 0, 0.38, 0.05, C(0x40d060), { glow: 1 });
-    part(m, sphere(0.02, 0.02, 0.02, 6, 4), L, 0, -0.1, 0.0, tc, { glow: 1 });
+    const L = Lh, P = [];
+    for (let k = 0; k <= 12; k++) { const a = k / 12 * 2.4 - 0.4; P.push([0, +(0.1 + Math.sin(a) * 0.22).toFixed(4), +(0.1 + Math.cos(a) * 0.18).toFixed(4), 0.014]); }
+    part(m, tube(P, 7), L, 0, 0, 0, C(0x8a5a2a));
+    part(m, tube([[0, -0.11, -0.02, 0.016], [0, 0.12, -0.03, 0.018], [0, 0.35, -0.02, 0.014]], 7), L, 0, 0, 0, C(0x7a4a22));
+    for (let k = 0; k < 5; k++) part(m, box(0.003, 0.34 - k * 0.04, 0.003), L, 0, 0.1, 0.02 + k * 0.05, C(0xf0e6c0));
+    part(m, sphere(0.035, 0.035, 0.035, 10, 8), L, 0, 0.38, 0.05, C(0x40d060), { glow: 1 });
+    part(m, sphere(0.02, 0.02, 0.02, 8, 6), L, 0, -0.1, 0.0, tc, { glow: 1 });
   } else if (job === "saint") { // 聖女の杖(右手)
-    part(m, cyl(0.018, 0.018, 1.4, 6), W, 0, -0.5, 0, C(0xf0e6d0));
-    part(m, sphere(0.07, 0.07, 0.07, 8, 6), W, 0, 0.95, 0, C(0x9cd6ff), { glow: 1 });
-    part(m, cyl(0.11, 0.11, 0.015, 14, false), W, 0, 0.95, 0, C(0xffe48a), { glow: 1, rx: Math.PI / 2 });
-    for (const s of [1, -1]) part(m, sphere(0.1, 0.045, 0.02, 6, 4), W, s * 0.1, 0.9, 0, C(0xffffff), { rz: s * 0.6 });
-    part(m, sphere(0.03, 0.03, 0.03, 6, 4), W, 0, 0.82, 0, tc, { glow: 1 });
+    part(m, tube([[0, -0.5, 0, 0.017], [0, 0.2, 0, 0.018], [0, 0.88, 0, 0.016]], 8), W, 0, 0, 0, C(0xf0e6d0));
+    part(m, sphere(0.065, 0.065, 0.065, 12, 10), W, 0, 0.95, 0, C(0x9cd6ff), { glow: 1 });
+    part(m, ringT(0.11, 0.007, 26), W, 0, 0.95, 0, C(0xffe48a), { glow: 1, ry: Math.PI / 2 });
+    for (const s of [1, -1]) part(m, slab([[0, 0], [0.04, 0.03], [0.12, 0.05], [0.08, 0.02], [0.13, 0.0], [0.06, -0.02]], 0.01, 0.004), W, s * 0.06, 0.9, 0, C(0xffffff), { ry: Math.PI / 2 + (s < 0 ? Math.PI : 0) });
+    part(m, sphere(0.03, 0.03, 0.03, 8, 6), W, 0, 0.82, 0, tc, { glow: 1 });
   }
 }
 

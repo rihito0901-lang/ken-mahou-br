@@ -10,7 +10,7 @@ import { wallClamp } from "./jobs2.js";
 import { cliffTick } from "./ryumin.js";
 import { move } from "./phys.js";
 import { VOID_Y, SIZE } from "./map.js";
-import { buildChar, poseChar, newMats, buildChest, buildLid, buildDeathBox, buildItem, buildPad, buildStatue, buildShip, TIER_COL, buildHelmet, buildKdShield, buildChute } from "./models.js";
+import { HEAD_K, buildChar, poseChar, newMats, buildChest, buildLid, buildDeathBox, buildItem, buildPad, buildStatue, buildShip, TIER_COL, buildHelmet, buildKdShield, buildChute } from "./models.js";
 import { Layout } from "./layout.js";
 import { initPilot, pilotTick, giveItem, canTake, attack, useSkill, skillBlock, startUse, learnNode, nodeState, onDealt, onKill, bagCap, bagUsed, slotSkill, slotId, equip, canVbow, bowIsCore, skillCost } from "./pilot.js";
 import { KITS, SKILLS, TRAITS, BUFFS } from "./skills.js";
@@ -27,6 +27,7 @@ const $ = (id) => document.getElementById(id);
 const ENV_RY = { top: [0.42, 0.5, 0.72], hor: [0.98, 0.72, 0.52], low: [0.9, 0.62, 0.48], sunC: [1.1, 0.95, 0.82], sky: [0.85, 0.75, 0.75], ground: [0.6, 0.45, 0.38], fog: [0.88, 0.7, 0.6], fogD: 460 };
 const ENV = { top: [0.36, 0.6, 0.95], hor: [0.95, 0.86, 0.92], low: [0.92, 0.88, 0.95], sunC: [1.05, 1.0, 0.95], sky: [0.75, 0.82, 1.0], ground: [0.55, 0.5, 0.45], fog: [0.86, 0.86, 0.95], fogD: 520 };
 // ボタンのアイコン(文字だと丸いボタンからはみ出すので絵にする)
+const HEAD_S = M4.trs(0, 0, 0, 0, 0, 0, HEAD_K); // 頭は0.84倍(models.js)
 const SVGI = {
   sword: '<path d="M19.5 3h1.5v1.5L9.5 16 8 14.5z"/><path d="M5.5 13.5l5 5M7 17l-3.5 3.5"/>',
   jump: '<path d="M6 12.5l6-6 6 6M6 18.5l6-6 6 6"/>',
@@ -1800,7 +1801,7 @@ export class Game {
         R.draw(cm, [M4.trs(e.x, e.y + 1.34, e.z, dyaw, Math.sin(t2 * 1.3) * 0.05, Math.sin(t2 * 1.1 + 2) * 0.05, Math.max(0.12, Math.min(1.08, sc)))], { outline: d < 90 ? 0.011 : 0, alpha });
       }
       if (e === me && me.state === "glide") for (let q = 0; q < 3; q++) { const a = Math.random() * TAU, r = 1.2 + Math.random() * 2.5; R.p(me.x + Math.cos(a) * r, me.y + 0.8 + Math.sin(a) * r * 0.7, me.z + Math.sin(a * 1.7) * r, 0.03, 1, 1, 1, 0.35, 2, -me.vx * 0.05, -me.vy * 0.05 + 0.4, -me.vz * 0.05); } // スカイダイブの風のすじ
-      if (e.helm > 0 && d < 90 && !(e === me && this.fpsNow)) R.draw(this.helmMesh[e.helm], [this.mats[2]], { outline: d < 70 ? 0.011 : 0, alpha, tint });
+      if (e.helm > 0 && d < 90 && !(e === me && this.fpsNow)) R.draw(this.helmMesh[e.helm], [M4.mul(this.mats[2], HEAD_S)], { outline: d < 70 ? 0.011 : 0, alpha, tint });
       if (vm) { this.drawViewModel(me, pose, dt); }
       else if (e.useBow && e.vbow > 0 && e.state === "alive" && d < 70) { const hm = M4.mul(this.mats[14], M4.trs(0, -0.32, 0.06, 0, e.vbow === 2 ? -Math.PI / 2 : 0, 0)); R.draw(this.vbowHand[e.vbow], [hm], { outline: 0.01, alpha }); }
       if (e.state === "down" && e.kdUp && e.kd > 0 && d < 90) { R.draw(this.kdMesh[e.kd], [M4.trs(e.x, e.y - 0.35, e.z, dyaw)], { alpha: 0.55 }); }

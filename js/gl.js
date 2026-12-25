@@ -6,6 +6,7 @@ precision highp float;
 layout(location=0) in vec3 aP;
 layout(location=1) in vec4 aN;
 layout(location=2) in vec4 aC;
+layout(location=3) in vec2 aS;   // 体: 2本目の骨・1本目の重み(なめらかに曲がる)。ほかの形は (0, 1)
 uniform mat4 uVP;
 uniform mat4 uB[24];
 uniform float uOut;      // ふちの線の太さ(0 = ふつう)
@@ -18,6 +19,7 @@ void main(){
   float sway = 0.0;
   if (bi >= 200) { sway = float(bi - 200) / 50.0; bi = 0; }   // 葉っぱ: 風でゆれる
   mat4 B = uB[bi];
+  if (aS.y < 0.998) B = B * aS.y + uB[int(aS.x * 255.0 + 0.5)] * (1.0 - aS.y);
   vec4 w = B * vec4(aP, 1.0);
   vec3 n = normalize(mat3(B) * aN.xyz);
   if (sway > 0.0) {
@@ -34,7 +36,7 @@ void main(){
   vT = (aN.w > 0.3 && aN.w < 0.7) ? 1.0 : (aN.w > 0.7 && aN.w < 0.9) ? 2.0 : (aN.w > 0.095 && aN.w < 0.32) ? 3.0 : 0.0; // 1 = 地面 / 2 = 葉 / 3 = ブロックの質感
   vM = floor(aN.w * 127.0 + 0.5) - 13.0; // 質感の番号(mesh.js MAT)
   vS = (aN.w < -0.1 && aN.w > -0.75) ? 1.0 : 0.0; // 髪: 陰をうすく
-  vF = aN.w < -0.75 ? 0.8 : aN.w > 0.9 ? 1.0 : 0.0; // 光らせる(1 = 自分で光る)。髪の内側は影で黒くならないように少し自分で光る
+  vF = aN.w < -0.75 ? 0.8 : aN.w > 0.9 ? 1.0 : (aN.w > -0.34 && aN.w < -0.29) ? 0.55 : 0.0; // -40 = 顔の目など(線なし・少し自分で光る) // 光らせる(1 = 自分で光る)。髪の内側は影で黒くならないように少し自分で光る
   gl_Position = uVP * w;
 }`;
 const FS = `#version 300 es
@@ -297,6 +299,8 @@ export class Renderer {
     }
     gl.bindVertexArray(null);
     this.emptyVao = gl.createVertexArray();
+    gl.vertexAttrib2f(3, 0, 1);              // 骨を混ぜない形は 2本目なし・重み1
+    this.skinTmp = Array.from({ length: 24 }, () => new Float32Array(16));
     this.scale = window.__TEST ? 0.3 : Math.min(window.devicePixelRatio || 1, 1.6);
   }
   resize() {
@@ -306,25 +310,31 @@ export class Renderer {
   }
   // 頂点: 位置3・法線4(int8)・色4(uint8, a=骨)
   mesh(m) {
-    const gl = this.gl, n = m.n;
-    const buf = new ArrayBuffer(n * 20), f = new Float32Array(buf), b = new Int8Array(buf), u = new Uint8Array(buf);
-    const P = m.p.a, NM = m.nm.a, G = m.gl.a, CC = m.c.a, BO = m.bone.a;
+    const gl = this.gl, n = m.n, sk = !!m.b2, S = sk ? 24 : 20;   // 体(骨を混ぜる)は1つ24バイト
+    const buf = new ArrayBuffer(n * S), f = new Float32Array(buf), b = new Int8Array(buf), u = new Uint8Array(buf);
+    const P = m.p.a, NM = m.nm.a, G = m.gl.a, CC = m.c.a, BO = m.bone.a, B2 = sk ? m.b2.a : null, W = sk ? m.w.a : null, F = S / 4;
     for (let i = 0; i < n; i++) {
-      f[i * 5] = P[i * 3]; f[i * 5 + 1] = P[i * 3 + 1]; f[i * 5 + 2] = P[i * 3 + 2];
-      b[i * 20 + 12] = Math.round(NM[i * 3] * 127); b[i * 20 + 13] = Math.round(NM[i * 3 + 1] * 127); b[i * 20 + 14] = Math.round(NM[i * 3 + 2] * 127);
-      b[i * 20 + 15] = G[i] || 0;
-      u[i * 20 + 16] = CC[i * 3]; u[i * 20 + 17] = CC[i * 3 + 1]; u[i * 20 + 18] = CC[i * 3 + 2]; u[i * 20 + 19] = BO[i];
+      const o = i * S;
+      f[i * F] = P[i * 3]; f[i * F + 1] = P[i * 3 + 1]; f[i * F + 2] = P[i * 3 + 2];
+      b[o + 12] = Math.round(NM[i * 3] * 127); b[o + 13] = Math.round(NM[i * 3 + 1] * 127); b[o + 14] = Math.round(NM[i * 3 + 2] * 127);
+      b[o + 15] = G[i] || 0;
+      u[o + 16] = CC[i * 3]; u[o + 17] = CC[i * 3 + 1]; u[o + 18] = CC[i * 3 + 2]; u[o + 19] = BO[i];
+      if (sk) { u[o + 20] = B2[i]; u[o + 21] = W[i]; }
     }
     const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, buf, gl.STATIC_DRAW);
-    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 20, 0);
-    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, 20, 12);
-    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, 20, 16);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.BYTE, true, S, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 4, gl.UNSIGNED_BYTE, true, S, 16);
+    if (sk) { gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 2, gl.UNSIGNED_BYTE, true, S, 20); }
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
     const big = n > 65535;
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, big ? m.idx.view() : Uint16Array.from(m.idx.view()), gl.STATIC_DRAW);
     gl.bindVertexArray(null);
-    return { vao, vb, ib, count: m.idx.length, type: big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bs: m.bounds() };
+    const o = { vao, vb, ib, count: m.idx.length, type: big ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, bs: m.bounds() };
+    // キャラ: なめらかに曲がる体(近く・遠く)を一緒に持つ
+    if (m.body) { o.body = m.body.map((q) => this.mesh(q)); o.invBind = m.invBind; o.lodD = m.lodD || 13; }
+    return o;
   }
   // GPUの形を消す(使わなくなったマップ)
   free(o) { if (!o?.vao) return; const gl = this.gl; gl.deleteVertexArray(o.vao); gl.deleteBuffer(o.vb); gl.deleteBuffer(o.ib); o.vao = null; o.count = 0; }
@@ -400,6 +410,13 @@ export class Renderer {
       gl.cullFace(gl.BACK);
     }
     if (alpha < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
+    if (mesh.body && mats) { // 体: 骨の行列 × 体を作った時の姿勢の逆
+      const T = this.skinTmp, IB = mesh.invBind, k = Math.min(n, IB.length);
+      for (let i = 0; i < n; i++) { if (i < k) M4.mul(mats[i], IB[i], T[i]); else T[i].set(mats[i]); }
+      const m0 = mats[0], d = Math.hypot(m0[12] - this.eye[0], m0[13] - this.eye[1], m0[14] - this.eye[2]);
+      const bm = mesh.body[d > mesh.lodD && mesh.body[1] ? 1 : 0];
+      this.draw(bm, T.slice(0, n), { ...opt, noCull: true });
+    }
     return true;
   }
   // 粒: kind 0=光(足し算) 1=丸 2=すじ 3=輪 4=花びら

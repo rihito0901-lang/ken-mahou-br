@@ -9,6 +9,7 @@ import { ARENA_MAPS, ARENA_IDS } from "./arena.js";
 import { makeRoster } from "./sim.js";
 import { Game } from "./game.js";
 import { getRoom, canPeer, newCode, peerHost, peerJoin } from "./net.js";
+import { loadBaked } from "./body.js";
 import { buildChar, poseChar, newMats, HAIR, EYE, HAIR_NAME } from "./models.js";
 import { audioOn, sfx, music } from "./audio.js";
 
@@ -464,6 +465,8 @@ class App {
   }
 }
 function alertBox(s) { const n = $("netNote"); if (n) n.textContent = s; }
+// 体の形の作り置きを読む(無くても動く。その時はその場で計算)
+try { const r = await fetch("geo.bin?v=" + "0911"); if (r.ok) loadBaked(await r.arrayBuffer()); } catch (e) { console.warn("geo.bin", e); }
 try { new App(); } catch (err) {
   document.body.insertAdjacentHTML("beforeend", `<div style="position:fixed;inset:0;display:grid;place-items:center;padding:20px;text-align:center;background:#140f22;color:#fff">このブラウザでは3Dが動きませんでした。<br>${esc(err.message)}</div>`);
 }

@@ -4,10 +4,11 @@ import { M4 } from "./math.js";
 // ブロックの質感の番号(gl.js matPat)。put(..., { glow: MAT.brick }) のように使う
 export const MAT = { brick: 13, cobble: 14, plank: 15, log: 16, concrete: 17, metal: 18, wool: 19, basalt: 20, plaster: 21, bone: 22, hay: 23, bamboo: 24, glass: 25, tile: 26, dirt: 27 };
 // のびる型付き配列(メモリを少なく: JSの配列の数は1つ8バイト → 1〜4バイト)
-class GBuf {
+export class GBuf {
   constructor(T, n = 96) { this.T = T; this.a = new T(n); this.length = 0; }
   grow(k) { if (this.length + k > this.a.length) { const b = new this.T(Math.max(this.a.length * 2, this.length + k)); b.set(this.a); this.a = b; } }
   push() { const n = arguments.length; this.grow(n); for (let i = 0; i < n; i++) this.a[this.length++] = arguments[i]; return this.length; }
+  pushArr(arr, add = 0) { this.grow(arr.length); for (let i = 0; i < arr.length; i++) this.a[this.length++] = arr[i] + add; return this.length; }
   view() { return this.a.subarray(0, this.length); }
 }
 export class MB {
@@ -217,4 +218,84 @@ export function limb(len, r0, r1, bulge = 0, flat = 1, seg = 10) {
   }
   for (let k = 0; k <= 3; k++) { const a = (k / 3) * Math.PI / 2; S.push({ y: r0 * Math.sin(a) * 0.8, rx: r0 * Math.cos(a) + 0.001, rz: r0 * Math.cos(a) * flat + 0.001 }); }
   return loft(S.map((s) => ({ y: +s.y.toFixed(4), rx: +s.rx.toFixed(4), rz: +s.rz.toFixed(4) })), seg, false, false);
+}
+
+// ---- 小物用: 板(刃・斧の頭・盾)。poly = [[y,z],...] の形を x の厚さ th で作り、ふちは bev だけ斜めにけずる(刃のように光る) ----
+function earClip(P) { // P: [[y,z]] 反時計回り → 三角形の番号
+  const idx = P.map((_, i) => i), out = [];
+  const cross = (a, b, c) => (P[b][0] - P[a][0]) * (P[c][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[c][0] - P[a][0]);
+  const inside = (p, a, b, c) => { const s1 = (P[b][0] - P[a][0]) * (p[1] - P[a][1]) - (P[b][1] - P[a][1]) * (p[0] - P[a][0]), s2 = (P[c][0] - P[b][0]) * (p[1] - P[b][1]) - (P[c][1] - P[b][1]) * (p[0] - P[b][0]), s3 = (P[a][0] - P[c][0]) * (p[1] - P[c][1]) - (P[a][1] - P[c][1]) * (p[0] - P[c][0]); return s1 > 0 && s2 > 0 && s3 > 0; };
+  let guard = 0;
+  while (idx.length > 3 && guard++ < 5000) {
+    let cut = false;
+    for (let k = 0; k < idx.length; k++) {
+      const a = idx[(k + idx.length - 1) % idx.length], b = idx[k], c = idx[(k + 1) % idx.length];
+      if (cross(a, b, c) <= 1e-12) continue;
+      let ok = true; for (const j of idx) if (j !== a && j !== b && j !== c && inside(P[j], a, b, c)) { ok = false; break; }
+      if (!ok) continue;
+      out.push(a, b, c); idx.splice(k, 1); cut = true; break;
+    }
+    if (!cut) break;
+  }
+  if (idx.length === 3) out.push(idx[0], idx[1], idx[2]);
+  return out;
+}
+export function slab(poly, th, bev = 0.006, key = "") {
+  return cache("S" + key + JSON.stringify(poly) + th + bev, () => {
+    let P = poly.map((p) => [p[0], p[1]]);
+    let ar = 0; for (let k = 0; k < P.length; k++) { const a = P[k], b = P[(k + 1) % P.length]; ar += a[0] * b[1] - b[0] * a[1]; }
+    if (ar < 0) P = P.reverse();
+    const n = P.length, I = [];
+    for (let k = 0; k < n; k++) { // 内側へ bev だけずらす(とがった所は短く)
+      const a = P[(k + n - 1) % n], b = P[k], c = P[(k + 1) % n];
+      const e1 = [b[0] - a[0], b[1] - a[1]], e2 = [c[0] - b[0], c[1] - b[1]];
+      const l1 = Math.hypot(...e1) || 1, l2 = Math.hypot(...e2) || 1;
+      const n1 = [-e1[1] / l1, e1[0] / l1], n2 = [-e2[1] / l2, e2[0] / l2];
+      let mx = n1[0] + n2[0], my = n1[1] + n2[1]; const ml = Math.hypot(mx, my) || 1; mx /= ml; my /= ml;
+      const cosh = Math.max(0.35, mx * n1[0] + my * n1[1]), d = Math.min(bev / cosh, bev * 2.2);
+      I.push([b[0] + mx * d, b[1] + my * d]);
+    }
+    const v = [], i = [];
+    const tri = (A, B2, C2) => { // 平らな面(金属らしくかどが立つ)
+      const u = [B2[0] - A[0], B2[1] - A[1], B2[2] - A[2]], w = [C2[0] - A[0], C2[1] - A[1], C2[2] - A[2]];
+      let nx = u[1] * w[2] - u[2] * w[1], ny = u[2] * w[0] - u[0] * w[2], nz = u[0] * w[1] - u[1] * w[0]; const l = Math.hypot(nx, ny, nz) || 1;
+      const s = v.length / 6; for (const p of [A, B2, C2]) v.push(p[0], p[1], p[2], nx / l, ny / l, nz / l); i.push(s, s + 1, s + 2);
+    };
+    const T = earClip(I), h = th / 2;
+    for (let k = 0; k < T.length; k += 3) { // +x の面と -x の面
+      const a = I[T[k]], b = I[T[k + 1]], c = I[T[k + 2]];
+      tri([h, a[0], a[1]], [h, b[0], b[1]], [h, c[0], c[1]]);
+      tri([-h, a[0], a[1]], [-h, c[0], c[1]], [-h, b[0], b[1]]);
+    }
+    for (let k = 0; k < n; k++) { // ふちの斜めの面
+      const k2 = (k + 1) % n, o1 = [0, P[k][0], P[k][1]], o2 = [0, P[k2][0], P[k2][1]];
+      const p1 = [h, I[k][0], I[k][1]], p2 = [h, I[k2][0], I[k2][1]], q1 = [-h, I[k][0], I[k][1]], q2 = [-h, I[k2][0], I[k2][1]];
+      tri(p1, o1, o2); tri(p1, o2, p2); tri(q1, q2, o2); tri(q1, o2, o1);
+    }
+    // x 方向の向きの確認(+x の面が外を向くように)
+    return { v, i };
+  });
+}
+// ---- 小物用: 曲がった管(弓・つる・ひも)。path = [[x,y,z,r],...] ----
+export function tube(path, seg = 8, key = "") {
+  return cache("T" + key + JSON.stringify(path) + seg, () => {
+    const v = [], i = [], n = path.length;
+    let ref = [1, 0, 0];
+    for (let k = 0; k < n; k++) {
+      const a = path[Math.max(0, k - 1)], b = path[Math.min(n - 1, k + 1)];
+      let t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; const tl = Math.hypot(...t) || 1; t = t.map((q) => q / tl);
+      if (Math.abs(t[0] * ref[0] + t[1] * ref[1] + t[2] * ref[2]) > 0.95) ref = [0, 0, 1];
+      let u = [t[1] * ref[2] - t[2] * ref[1], t[2] * ref[0] - t[0] * ref[2], t[0] * ref[1] - t[1] * ref[0]]; const ul = Math.hypot(...u) || 1; u = u.map((q) => q / ul);
+      const w = [t[1] * u[2] - t[2] * u[1], t[2] * u[0] - t[0] * u[2], t[0] * u[1] - t[1] * u[0]];
+      ref = w;
+      const p = path[k];
+      for (let s = 0; s <= seg; s++) {
+        const an = s / seg * Math.PI * 2, c = Math.cos(an), sn = Math.sin(an);
+        const nx = u[0] * c + w[0] * sn, ny = u[1] * c + w[1] * sn, nz = u[2] * c + w[2] * sn;
+        v.push(p[0] + nx * p[3], p[1] + ny * p[3], p[2] + nz * p[3], nx, ny, nz);
+      }
+    }
+    for (let k = 0; k < n - 1; k++) for (let s = 0; s < seg; s++) { const a = k * (seg + 1) + s, b = a + seg + 1; i.push(a, a + 1, b, a + 1, b + 1, b); }
+    return { v, i };
+  });
 }
