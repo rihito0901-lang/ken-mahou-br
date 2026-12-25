@@ -16,7 +16,7 @@ export class MB {
   get n() { return this.p.length / 3; }
   vert(x, y, z, nx, ny, nz, col, bone, glow) {
     this.p.push(x, y, z); this.nm.push(nx, ny, nz);
-    this.c.push(col[0], col[1], col[2]); this.bone.push(bone); this.gl.push(glow >= 13 && glow <= 40 ? glow : glow === -1 ? -127 : glow === -2 ? -64 : glow === -3 ? -20 : glow === 2 ? 64 : glow === 3 ? 102 : glow ? 127 : 0); // 13〜40 = ブロックの質感(MAT) // 64 = 地面 / 102 = 葉(柄をつける)
+    this.c.push(col[0], col[1], col[2]); this.bone.push(bone); this.gl.push(glow >= 13 && glow <= 40 ? glow : glow === -1 ? -127 : glow === -2 ? -64 : glow === -3 ? -20 : glow === -4 ? -16 : glow === -40 ? -40 : glow === 2 ? 64 : glow === 3 ? 102 : glow ? 127 : 0); // 13〜40 = ブロックの質感(MAT) // 64 = 地面 / 102 = 葉(柄をつける)
     return this.n - 1;
   }
   // 変形(行列)をかけて追加。col = [r,g,b] 0..255

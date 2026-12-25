@@ -35,7 +35,7 @@ void main(){
   vW = w.xyz; vN = n; vC = aC.rgb; vD = distance(w.xyz, uEye);
   vT = (aN.w > 0.3 && aN.w < 0.7) ? 1.0 : (aN.w > 0.7 && aN.w < 0.9) ? 2.0 : (aN.w > 0.095 && aN.w < 0.32) ? 3.0 : 0.0; // 1 = 地面 / 2 = 葉 / 3 = ブロックの質感
   vM = floor(aN.w * 127.0 + 0.5) - 13.0; // 質感の番号(mesh.js MAT)
-  vS = (aN.w < -0.1 && aN.w > -0.75) ? 1.0 : 0.0; // 髪: 陰をうすく
+  vS = (aN.w < -0.1 && aN.w > -0.75) ? (aN.w > -0.14 ? 1.65 : 1.0) : 0.0; // 髪: 陰をうすく / 顔(-4): ほとんど陰を出さない(アニメの顔)
   vF = aN.w < -0.75 ? 0.8 : aN.w > 0.9 ? 1.0 : (aN.w > -0.34 && aN.w < -0.29) ? 0.55 : 0.0; // -40 = 顔の目など(線なし・少し自分で光る) // 光らせる(1 = 自分で光る)。髪の内側は影で黒くならないように少し自分で光る
   gl_Position = uVP * w;
 }`;
@@ -178,7 +178,7 @@ void main(){
   float soft = smoothstep(0.45, 0.95, ndl) * 0.08;
   vec3 amb = mix(uGround, uSky, n.y * 0.5 + 0.5);
   vec3 shC = vec3(0.6, 0.58, 0.78) * (0.75 + 0.3 * amb);   // 陰は青むらさき
-  vec3 c = baseC * (mix(shC, uSunC, max(lit, vS * 0.55)) + soft);
+  vec3 c = baseC * (mix(shC, uSunC, max(lit, min(vS * 0.55, 0.9))) + soft);
   vec3 v = normalize(uEye - vW);
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * 0.22 * lit;
   c += rim * uSunC;

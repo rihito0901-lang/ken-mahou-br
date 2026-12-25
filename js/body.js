@@ -283,14 +283,17 @@ export function buildHand(side, curl = 0.35, skin) {
 // ---- 頭(顔)。頭の骨の座標(首のつけね = 0) ----
 const headCache = { G: null, f: null };
 function headSDF() {
+  // 原神のような輪郭: 大きめの頭・ほお骨から細いあごへ(Vの形)・横から見るとあごが前へ
   const q = [
-    E(0, 0.165, -0.008, 0.136, 0.152, 0.141),   // 頭
-    E(0, 0.108, 0.03, 0.111, 0.094, 0.104),      // ほお
-    K([0, 0.118, 0.038], [0, 0.036, 0.084], 0.088, 0.022), // あごへ細く
-    E(0, 0.098, 0.136, 0.0075, 0.016, 0.0095),  // 鼻
+    E(0, 0.172, -0.012, 0.132, 0.15, 0.14),                       // 頭
+    E(0, 0.128, 0.03, 0.104, 0.078, 0.1),                         // ほお
+    K([0, 0.112, 0.045], [0, 0.03, 0.088], 0.07, 0.014),           // あご(まん中)
+    K([0.082, 0.11, 0.0], [0.012, 0.032, 0.082], 0.03, 0.013),     // あごの線
+    K([-0.082, 0.11, 0.0], [-0.012, 0.032, 0.082], 0.03, 0.013),
+    E(0, 0.1, 0.132, 0.0065, 0.014, 0.008),                       // 鼻(小さく)
   ];
-  const ears = [E(0.134, 0.128, 0.0, 0.016, 0.033, 0.021), E(-0.134, 0.128, 0.0, 0.016, 0.033, 0.021)];
-  return (x, y, z) => { let d = 1e9; for (let i = 0; i < q.length; i++) d = smin(d, sd(x, y, z, q[i]), i === 3 ? 0.012 : 0.05); for (const e of ears) d = smin(d, sd(x, y, z, e), 0.012); return d; };
+  const ears = [E(0.13, 0.128, -0.005, 0.014, 0.03, 0.02), E(-0.13, 0.128, -0.005, 0.014, 0.03, 0.02)];
+  return (x, y, z) => { let d = 1e9; for (let i = 0; i < q.length; i++) d = smin(d, sd(x, y, z, q[i]), i === 5 ? 0.012 : i >= 3 ? 0.03 : 0.045); for (const e of ears) d = smin(d, sd(x, y, z, e), 0.012); return d; };
 }
 export function headGeo() {
   if (!headCache.G) { headCache.f = headSDF(); headCache.G = surfaceNets(headCache.f, [-0.17, -0.01, -0.17], [0.17, 0.34, 0.17], 0.0052, 2); }
@@ -363,13 +366,13 @@ export function faceDecals(m, bone, eyeC, hairC, skin) {
     const X = (u) => cu + s * u;                     // 外へ +
     // 白目: 上はふくらみ、下はゆるい
     const lens = [];
-    for (let i = 0; i <= 16; i++) { const t = i / 16, u = -0.031 + t * 0.065; lens.push([X(u), cv + 0.004 + Math.sin(Math.PI * t) * 0.027 - t * 0.002]); }
+    for (let i = 0; i <= 16; i++) { const t = i / 16, u = -0.031 + t * 0.065; lens.push([X(u), cv + 0.004 + Math.sin(Math.PI * t) * 0.03 - t * 0.002]); }
     for (let i = 15; i >= 1; i--) { const t = i / 16, u = -0.031 + t * 0.065; lens.push([X(u), cv + 0.002 - Math.sin(Math.PI * t) * 0.021]); }
     if (s < 0) lens.reverse();
     fillPoly(m, lens, C(0xfbfbff), 0.0011, bone);
     // 黒目(白目の中だけ)・下が明るい・瞳・光
     const ic = [X(0.001), cv + 0.002];
-    const iris = clipPoly(ell(ic[0], ic[1], 0.0225, 0.029), lens);
+    const iris = clipPoly(ell(ic[0], ic[1] + 0.001, 0.0235, 0.031), lens);
     fillPoly(m, iris, shade(eyeC, 0.8), 0.0016, bone);
     fillPoly(m, clipPoly(ell(ic[0], ic[1] - 0.009, 0.016, 0.014), lens), mix(eyeC, [255, 255, 255], 0.38), 0.0019, bone);
     fillPoly(m, clipPoly(ell(ic[0], ic[1] + 0.003, 0.0085, 0.0135), lens), shade(eyeC, 0.32), 0.0022, bone);
@@ -378,7 +381,7 @@ export function faceDecals(m, bone, eyeC, hairC, skin) {
     fillPoly(m, ell(X(0.009), cv - 0.009, 0.0028, 0.0028, 10), C(0xffffff), 0.0026, bone);
     // 上まつげ(太い線・目じりで少しはねる)
     const up = [];
-    for (let i = 0; i <= 14; i++) { const t = i / 14, u = -0.033 + t * 0.073; up.push([X(u), cv + 0.005 + Math.sin(Math.PI * Math.min(1, t * 1.05)) * 0.029 - t * 0.002 + (t > 0.85 ? (t - 0.85) * 0.03 : 0)]); }
+    for (let i = 0; i <= 14; i++) { const t = i / 14, u = -0.033 + t * 0.073; up.push([X(u), cv + 0.005 + Math.sin(Math.PI * Math.min(1, t * 1.05)) * 0.032 - t * 0.002 + (t > 0.85 ? (t - 0.85) * 0.03 : 0)]); }
     strip(m, up, 0.0035, 0.0065, lash, 0.0026, bone);
     // 下まつげ(目じり側に細く)
     const lo = []; for (let i = 0; i <= 6; i++) { const t = i / 6, u = 0.008 + t * 0.022; lo.push([X(u), cv + 0.002 - Math.sin(Math.PI * (0.35 + t * 0.6)) * 0.019]); }
@@ -387,7 +390,6 @@ export function faceDecals(m, bone, eyeC, hairC, skin) {
     const br = []; for (let i = 0; i <= 8; i++) { const t = i / 8, u = -0.024 + t * 0.054; br.push([X(u), cv + 0.05 + Math.sin(Math.PI * t) * 0.006 - t * 0.004]); }
     strip(m, br, 0.0032, 0.0022, brow, 0.0016, bone);
     // ほお
-    fillPoly(m, ell(s * 0.072, 0.083, 0.016, 0.0065, 16), mix(skin, [255, 160, 170], 0.3), 0.0009, bone);
   }
   // 口(小さくほほえむ)
   const mo = []; for (let i = 0; i <= 8; i++) { const t = i / 8, u = -0.0105 + t * 0.021; mo.push([u, 0.058 - Math.sin(Math.PI * t) * 0.0035]); }
