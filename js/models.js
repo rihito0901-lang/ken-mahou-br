@@ -168,7 +168,7 @@ function hairShell(m, col) {
     const NC = 40, NR = 12, base = m.n;
     for (let c = 0; c <= NC; c++) {
       const th = c / NC * TAU, f = Math.cos(th);
-      const pe = f > 0.3 ? 0.95 + (1 - f) * 0.5 : 1.3 + (0.3 - f) / 1.3 * 0.75;  // 生えぎわ
+      const pe = f > 0.3 ? 1.02 + (1 - f) * 0.62 : 1.45 + (0.3 - f) / 1.3 * 0.6;  // 生えぎわ(こめかみまで覆う・M字にしない)
       for (let r = 0; r <= NR; r++) {
         const ph = r / NR * pe, p = scalp(th, ph, 0.004), nx = Math.sin(ph) * Math.sin(th), ny = Math.cos(ph), nz = Math.sin(ph) * Math.cos(th);
         let cc = cs.base; const rk = ringK(...p); if (rk > 0) cc = mix(cc, cs.ring, rk * 0.85);
@@ -185,9 +185,9 @@ function hairShell(m, col) {
     clump(m, scalpPath(th, 0.05, th + 0.04, pe, 0.006, 7), (t) => 0.034 * Math.sin(Math.PI * (0.25 + t * 0.75)) + 0.004, 0.24, cs, head, HPv);
   }
   // 3) 前髪: つむじ(少し右)から前へ流れて、先はまゆの上で内へ寄る。長さは不ぞろい
-  const bangs = [[-0.7, 0.165, 0.026, 0.0], [-0.48, 0.15, 0.03, 0.006], [-0.26, 0.172, 0.03, 0.01], [-0.06, 0.128, 0.03, 0.016], [0.14, 0.158, 0.032, 0.014], [0.36, 0.176, 0.03, 0.01], [0.56, 0.155, 0.028, 0.006], [0.74, 0.17, 0.024, 0.0], [-0.16, 0.19, 0.02, 0.008], [0.26, 0.186, 0.02, 0.01]];
+  const bangs = [[-0.92, 0.15, 0.03, 0.0], [-0.7, 0.165, 0.032, 0.0], [-0.48, 0.15, 0.034, 0.006], [-0.26, 0.172, 0.034, 0.01], [-0.06, 0.135, 0.034, 0.016], [0.14, 0.158, 0.036, 0.014], [0.36, 0.176, 0.034, 0.01], [0.56, 0.155, 0.032, 0.006], [0.76, 0.168, 0.03, 0.0], [0.96, 0.152, 0.03, 0.0], [-0.16, 0.19, 0.026, 0.008], [0.26, 0.186, 0.026, 0.01], [-0.58, 0.19, 0.03, 0.0], [0.66, 0.19, 0.03, 0.0]];
   bangs.forEach(([th, yEnd, w, sw], i) => { // [向き, 先の高さ, 幅, 横へ流れる]
-    const P = scalpPath(0.12 + th * 0.25, 0.28, th, 1.0, i > 7 ? 0.011 : 0.008, 6);
+    const P = scalpPath(th * 0.55, 0.12, th, 1.0 + Math.max(0, Math.abs(th) - 0.5) * 0.35, i > 9 ? 0.012 : 0.008, 7);
     const last = P[P.length - 1];
     for (let s2 = 1; s2 <= 6; s2++) {
       const t = s2 / 6, y = last[1] + (yEnd - last[1]) * t;
@@ -195,6 +195,12 @@ function hairShell(m, col) {
     }
     clump(m, P, (t) => w * (t < 0.45 ? 1 : Math.pow(1 - (t - 0.45) / 0.55, 1.3) * 0.97 + 0.01), 0.3, cs, head, HPv);
   });
+  // 3b) 顔の横に垂れる毛(こめかみから・あごの下まで)
+  for (const s2 of [1, -1]) {
+    const P = scalpPath(s2 * 0.7, 0.35, s2 * 1.02, 1.35, 0.012, 6), last = P[P.length - 1];
+    for (let k = 1; k <= 7; k++) { const t = k / 7, y = last[1] - 0.2 * t; P.push([last[0] - s2 * (0.006 + t * 0.01) + s2 * Math.sin(t * 3) * 0.004, y, Math.max(last[2] + t * 0.02, faceProject(last[0] * 0.9, Math.max(0.04, y), 0)[2] - 0.05)]); }
+    clump(m, P, (t) => 0.026 * (t < 0.5 ? 1 : Math.pow(1 - (t - 0.5) / 0.5, 1.2) * 0.95 + 0.04), 0.32, cs, head, HPv);
+  }
   // 4) 横の毛(顔の横・胸まで)
   for (const s of [1, -1]) for (const [dth, len, w] of [[0, 0.33, 0.032], [0.18, 0.26, 0.03]]) {
     const th = s * (1.12 + dth), P = scalpPath(s * 0.6, 0.3, th, 1.5, 0.008, 6), last = P[P.length - 1];
@@ -248,7 +254,8 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
       let nx = x / 0.0115, ny = (y - 0.16) / 0.0196, nz = (z + 0.01) / 0.0185; const L = Math.hypot(nx, ny, nz) || 1; nx /= L; ny /= L; nz /= L;
       const ear = Math.abs(x) > 0.115 && Math.abs(z) < 0.04, k = ear ? 0.15 : y < 0.09 ? 0.45 : 0.7;
       let ax = G.N[v * 3] * (1 - k) + nx * k, ay = G.N[v * 3 + 1] * (1 - k) + ny * k, az = G.N[v * 3 + 2] * (1 - k) + nz * k; const L2 = Math.hypot(ax, ay, az) || 1;
-      m.vert(x, y, z, ax / L2, ay / L2, az / L2, SKIN, B.head, -4);
+      const sh = z > 0.03 ? Math.min(1, Math.max(0, (y - 0.178) / 0.02)) : 0; // 前髪の下の陰
+      m.vert(x, y, z, ax / L2, ay / L2, az / L2, sh > 0 ? mix(SKIN, FACE_SH, sh) : SKIN, B.head, -4);
     }
     m.idx.pushArr(G.tri, base); }
   faceDecals(m, B.head, eye, hair, SKIN);
@@ -313,6 +320,7 @@ export function buildChar(job, hairI = 0, eyeI = 0, tier = 0) {
   return m;
 }
 export const HEAD_K = 0.84;
+const FACE_SH = [222, 176, 178];
 // アラクネの下半身: 蜘蛛の腹と8本の脚(脚は歩くと動く骨に付ける)
 function spiderBody(m, body, mark) {
   part(m, sphere(0.16, 0.13, 0.17, 12, 8), B.root, 0, -0.02, 0, body);

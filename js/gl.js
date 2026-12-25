@@ -43,7 +43,7 @@ const FS = `#version 300 es
 precision highp float;
 in vec3 vN; in vec3 vC; in vec3 vW; in float vD; in float vF; in float vT; in float vM; in float vS;
 uniform vec3 uSun; uniform vec3 uSunC; uniform vec3 uSky; uniform vec3 uGround; uniform vec3 uFog;
-uniform float uFogD; uniform vec4 uTint; uniform float uAlpha; uniform float uOut; uniform vec3 uOutC; uniform vec3 uEye;
+uniform float uFogD; uniform vec4 uTint; uniform float uAlpha; uniform float uOut; uniform vec3 uOutC; uniform vec3 uEye; uniform float uOutK;
 out vec4 o;
 float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -170,7 +170,7 @@ vec3 matPat(vec3 base, vec3 p, vec3 n, float id, float d){
   return mix(base * (0.95 + 0.08 * mid), c, fade);
 }
 void main(){
-  if (uOut > 0.0) { o = vec4(uOutC, uAlpha); return; }
+  if (uOut > 0.0) { o = vec4(uOutK > 0.5 ? vC * vec3(0.42, 0.34, 0.36) : uOutC, uAlpha); return; } // キャラ: 線は黒ではなく その色を暗くした色(原神のように)
   vec3 n = normalize(vN);
   vec3 baseC = vT > 2.5 ? matPat(vC, vW, n, vM, vD) : vT > 1.5 ? leafPat(vC, vW, n, vD) : vT > 0.5 ? groundPat(vC, vW.xz, vD) : vC;
   float ndl = dot(n, uSun);
@@ -405,9 +405,10 @@ export class Renderer {
     gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
     if (opt.outline && alpha > 0.3) {
       gl.cullFace(gl.FRONT);
-      this.state(opt.outline, alpha, null);
+      this.state(opt.outline * (opt.colLine || mesh.body ? 0.75 : 1), alpha, null);
+      gl.uniform1f(u.uOutK, opt.colLine || mesh.body ? 1 : 0);
       gl.drawElements(gl.TRIANGLES, mesh.count, mesh.type, 0);
-      gl.cullFace(gl.BACK);
+      gl.cullFace(gl.BACK); gl.uniform1f(u.uOutK, 0);
     }
     if (alpha < 1) { gl.disable(gl.BLEND); gl.depthMask(true); }
     if (mesh.body && mats) { // 体: 骨の行列 × 体を作った時の姿勢の逆
@@ -415,7 +416,7 @@ export class Renderer {
       for (let i = 0; i < n; i++) { if (i < k) M4.mul(mats[i], IB[i], T[i]); else T[i].set(mats[i]); }
       const m0 = mats[0], d = Math.hypot(m0[12] - this.eye[0], m0[13] - this.eye[1], m0[14] - this.eye[2]);
       const bm = mesh.body[d > mesh.lodD && mesh.body[1] ? 1 : 0];
-      this.draw(bm, T.slice(0, n), { ...opt, noCull: true });
+      this.draw(bm, T.slice(0, n), { ...opt, noCull: true, colLine: true });
     }
     return true;
   }
