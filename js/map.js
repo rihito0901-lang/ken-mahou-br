@@ -221,6 +221,15 @@ export class World {
       const [lx, lz] = this.local(b, e.x, e.z);
       const hw = b.w / 2 + rad, hd = b.d / 2 + rad;
       if (Math.abs(lx) >= hw || Math.abs(lz) >= hd) continue;
+      if (e.onG && b.top - e.y <= 0.6 && (e.state === "alive" || e.state === "down")) { // 段の上へ(体のまん中が段に乗るまで少し前へ)
+        e.y = b.top + 0.01;
+        const px = hw - Math.abs(lx), pz = hd - Math.abs(lz);
+        let mx = 0, mz = 0;
+        if (px < pz) { const want = b.w / 2 - 0.05; if (Math.abs(lx) > want) mx = (Math.sign(lx) || 1) * (want - Math.abs(lx)); }
+        else { const want = b.d / 2 - 0.05; if (Math.abs(lz) > want) mz = (Math.sign(lz) || 1) * (want - Math.abs(lz)); }
+        e.x += mx * b.c + mz * b.s; e.z += -mx * b.s + mz * b.c;
+        continue;
+      } // 階段・低い段差は歩いて上がる(ジャンプはいらない)
       // 一番近い面から出す
       const px = hw - Math.abs(lx), pz = hd - Math.abs(lz);
       let nx = 0, nz = 0, amt;

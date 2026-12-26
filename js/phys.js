@@ -30,7 +30,7 @@ export function move(world, e, inp, dt) {
     }
   }
   if (e.zipCd > 0) e.zipCd -= dt;
-  const spdK = (e.spdK ?? 1) * (st === "down" ? 0.28 : 1) * (e.slowK ?? 1);
+  const spdK = (e.spdK ?? 1) * (st === "down" ? 0.28 : 1) * (e.slowK ?? 1) * (e.use && st === "alive" ? 0.45 : 1); // 回復アイテムを使っている間は遅い(Apexのように)
   const cy = Math.cos(inp.yaw), sy = Math.sin(inp.yaw);
   // 見ている向き: yaw=0 で +z
   let wx = inp.mx * cy + inp.mz * sy, wz = -inp.mx * sy + inp.mz * cy;
@@ -61,17 +61,17 @@ export function move(world, e, inp, dt) {
     e.dash -= dt; // 技の突進(速さはそのまま)
     e.vy = e.dashVy ?? 0;
   } else {
-    const sp = RUN * spdK * (e.swim ? 0.55 : 1);
+    const sp = RUN * spdK * (e.swim ? 0.55 : 1) * (inp.mz < -0.2 ? 1 - 0.3 * Math.min(1, -inp.mz) : 1); // 後ろへ歩く時は遅い(前は そのまま)
     const acc = e.onG ? 14 : 4;
     e.vx += (wx * sp - e.vx) * Math.min(1, dt * acc);
     e.vz += (wz * sp - e.vz) * Math.min(1, dt * acc);
     e.vy -= G * dt * (e.gravK ?? 1);
     // 浮遊魔法陣で打ち上がった後: 空中でもう一度ジャンプ → エリトラが開く(滑空)
     if (inp.jump && st === "alive" && e.padAir && !e.onG && e.padT <= 0) { e.state = "glide"; e.state0 = "alive"; e.padAir = false; e.glideAge = 0; }
-    else if (st === "alive" && e.padAir && !e.onG && !e.bot && e.vy < 0 && e.padT <= 0) { e.state = "fall"; e.state0 = "alive"; e.padAir = false; e.glideAge = 0; e.chuteT = 0; e.chuteAuto = false; } // 上まで行ったら パラシュート(マイクラ版はゆっくり落ちる)。ジャンプでスカイダイブと切りかえ
+    else if (st === "alive" && e.padAir && !e.onG && !e.bot && e.vy < 0 && e.padT <= 0) { e.state = "glide"; e.state0 = "alive"; e.padAir = false; e.glideAge = 0; e.chuteT = 0; e.chuteAuto = false; } // 上まで行ったら スカイダイブ(Apexのように)。ジャンプでパラシュートと切りかえ・25mで自動でパラシュート
     else if (inp.jump && st === "alive") {
       const pad = e.onG && world.pads.find((q) => Math.hypot(e.x - q.x, e.z - q.z) < 2.6 && Math.abs(e.y - q.y) < 1.5);
-      if (pad) { e.vy = pad.up ? Math.sqrt(2 * G * pad.up) : 31; e.onG = false; e.padAir = true; e.padT = 0.25; } // 浮遊魔法陣: 打ち上げ
+      if (pad) { e.vy = Math.sqrt(2 * G * Math.max(75, (pad.up || 0) * 1.8)); e.onG = false; e.padAir = true; e.padT = 0.25; } // 浮遊魔法陣: 打ち上げ(75mくらいまで高く)
       else if (e.onG) { e.vy = JUMP * (e.jumpK ?? 1); e.onG = false; }
       else if (e.wallN && !e.climbT) { // 壁キック
         e.vx = e.wallN[0] * 7; e.vz = e.wallN[1] * 7; e.vy = JUMP * 0.95; e.wallN = null;

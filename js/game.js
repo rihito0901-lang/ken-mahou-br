@@ -116,7 +116,7 @@ export class Game {
     this.charge = 0; this.charging = false;
     this.toastT = 0; this.msgT = 0;
     this.hudT = 0;
-    this.view = app.store.get("view", "fps");
+    this.view = "fps"; // v0.9.20: いつも一人称(降下中の空だけ三人称)。視点ボタンはなし
     this.setupInput();
     this.setupHud();
     $("hud").classList.remove("hide");
@@ -401,7 +401,7 @@ export class Game {
     const el = $("dbox");
     el.classList.remove("hide");
     const draw = () => {
-      const rows = d.items.map((c, s) => ((d.taken >> s) & 1) ? "" : `<button class="it" data-s="${s}"><span style="color:${RARE_CSS[ITEMS[c].rare]}">${esc(ITEMS[c].name)}</span><span>取る</span></button>`).join("");
+      const rows = d.items.map((c, s) => ((d.taken >> s) & 1) ? "" : `<button class="it" data-s="${s}"><span style="display:flex;align-items:center;gap:10px">${this.itemIco(c, 30)}<span style="color:${RARE_CSS[ITEMS[c].rare]}">${esc(ITEMS[c].name)}</span></span><span>取る</span></button>`).join("");
       const tor = d.torch && d.team === this.me.team ? `<button class="it torch" id="dtorch"><span style="color:#d08aff">✦ 魂の灯火(${esc(this.sim.ents[d.torch.id]?.name || "")}) 残り${Math.max(0, Math.ceil(d.torch.until - this.sim.t))}秒</span><span>取る</span></button>` : "";
       el.innerHTML = `<b>${esc(d.name)}のデスボックス</b>${tor}${rows || (tor ? "" : '<div class="note">からっぽ</div>')}<button class="big b3" id="dbx">閉じる</button>`;
       $("dtorch")?.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); if (this.me.carry) { this.toast("灯火はもう持っている"); return; } this.send({ t: "torch", d: d.i }); this.me.carry = { id: d.torch.id }; d.torch = null; sfx("learn"); setTimeout(draw, 120); });
@@ -650,7 +650,7 @@ export class Game {
   }
   sendTree() { const e = this.me; this.send({ t: "tree", tl: e.tl, bf: e.bf, ult: e.lv.ult }); }
   toggleMap() { $("fullmap").classList.toggle("hide"); }
-  toggleView() { this.view = this.view === "fps" ? "tps" : "fps"; this.app.store.set("view", this.view); this.toast(this.view === "fps" ? "一人称" : "三人称"); }
+  toggleView() { }
   // 回復のボタン: 体力 = 救急キットか包帯 / 障壁 = 大か小 を自動で選ぶ
   quickHeal(k) {
     const e = this.me, v = e.inv;
@@ -699,6 +699,7 @@ export class Game {
     // 向き: 動いている時はカメラの向き
     if (e.act === "bow" || this.charging || this.atkHold || e.lock > 0) { /* aimMe で決めた向き */ }
     inp.yaw = this.camYaw;
+    inp.pitch = JOBS[e.job].atk.kind === "melee" && !e.useBow ? clamp(this.camPitch, -0.6, 0.6) : this.camPitch; // 見ている上下の向き(豪火球など ためてから撃つ技が 見ている方へ飛ぶように)
     if (this.charging) { this.charge += dt / (e.useBow && canVbow(e) ? 1 : JOBS[e.job].atk.draw || 1) * (this.instinctT > 0 || e.buffs?.instinct ? 2 : 1); if (this.charge > 0.1) { e.act = "bow"; e.actT = Math.min(0.99, this.charge); } }
     if (this.atkHold && JOBS[e.job].atk.kind !== "bow") this.doAttack();
     if (this.mode === "client") this.clientUpdate(dt);
@@ -1777,7 +1778,19 @@ export class Game {
       if (hs && this.hsIds?.has(e.id)) { if (e._hsAt !== undefined) pose.at = e._hsAt; }
       const yaw = e === me && me.state === "alive" && !(e.act || this.charging) && (Math.abs(this.inp.mx) + Math.abs(this.inp.mz) > 0.1) ? Math.atan2(-this.inp.mx * Math.cos(this.camYaw) + this.inp.mz * Math.sin(this.camYaw) * 1, this.inp.mx * Math.sin(this.camYaw) + this.inp.mz * Math.cos(this.camYaw)) : e.yaw;
       if (e === me) { me.drawYaw = me.drawYaw === undefined ? yaw : me.drawYaw + angDiff(me.drawYaw, yaw) * Math.min(1, dt * 14); if (this.fpsNow) me.drawYaw = this.camYaw; }
-      const dyaw = e === me ? me.drawYaw : e.yaw;
+      let dyaw = e === me ? me.drawYaw : e.yaw;
+      if (e !== me && e.state === "alive" && (e.spd || 0) > 0.8 && !e.act) { // 横・後ろへ歩く時: 体を少し進む方へ向け、後ろへは後ろ歩き(足を逆に動かす)
+        let rel = angDiff(e.yaw || 0, Math.atan2(e.vx || 0, e.vz || 0));
+        if (Math.abs(rel) > Math.PI / 2 + 0.2) { rel = rel > 0 ? rel - Math.PI : rel + Math.PI; pose.phase = -ph; }
+        e.bodyOff = (e.bodyOff || 0) + (rel * 0.75 - (e.bodyOff || 0)) * Math.min(1, dt * 10);
+        dyaw += e.bodyOff;
+      } else if (e.bodyOff) { e.bodyOff *= Math.max(0, 1 - dt * 8); dyaw += e.bodyOff; }
+      if (e.chan?.id === "suiryu") { // 水の龍(体のまわりを うねる水の帯と しぶき)
+        const fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
+        for (let k = 0; k < 14; k++) { const u = k / 14, a2 = R.time * 9 - u * 6; R.p(e.x - fx * u * 5 + Math.cos(a2) * 0.7 * fz, e.y + 1 + Math.sin(a2) * 0.6, e.z - fz * u * 5 - Math.cos(a2) * 0.7 * fx, 0.5 * (1 - u * 0.6), 0.35, 0.7, 1, 0.7 * (1 - u), 1); }
+        R.p(e.x + fx * 1.2, e.y + 1, e.z + fz * 1.2, 0.8, 0.8, 0.92, 1, 0.8, 1);
+        if (Math.random() < 0.5) this.fx.push({ k: "shard", x: e.x + fx * 1.2, y: e.y + 1, z: e.z + fz * 1.2, vx: (Math.random() - 0.5) * 4, vy: Math.random() * 3, vz: (Math.random() - 0.5) * 4, t: 0, d: 0.5, c: [0.5, 0.8, 1], sz: 0.1 });
+      }
       const jit = hs && this.hsIds?.has(e.id) && e.flash > 0 ? 0.035 : 0;
       poseChar(M4.trs(e.x + (jit ? (Math.random() - 0.5) * jit : 0), e.y, e.z + (jit ? (Math.random() - 0.5) * jit : 0), dyaw), pose, this.mats);
       const vm = e === me && this.fpsNow && me.state === "alive" && !me.zip && !me.climbing;   // 一人称の手と武器を目の前に出す

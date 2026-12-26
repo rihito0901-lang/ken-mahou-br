@@ -451,9 +451,12 @@ export class BotBrain {
       if (d > 2 && t.y > e.y + 1 && e.onG) inp.jump = true;
       inp.hold = d > 2;
     } else {
-      const ideal = { saint: 13, healer: 13, sniper: 34, hunter: 22, puppet: 15, elem: 16 }[e.job] || 20;
-      inp.mz = d > ideal + 6 ? 1 : d < ideal - 7 ? -1 : 0;
+      // v0.9.20: 遠距離のBotも逃げすぎない(下がるのは とても近い時だけ・アンチの外へは下がらない)
+      const ideal = { saint: 12, healer: 12, sniper: 22, hunter: 16, puppet: 13, elem: 14 }[e.job] || 15;
+      inp.mz = d > ideal + 5 ? 1 : d < 6 ? -0.7 : 0;
       inp.mx = this.strafe * 0.8;
+      const g = sim.ring;
+      if (inp.mz < 0 && g && g.phase >= 0 && Math.hypot(e.x - g.cx, e.z - g.cz) > g.r * 0.8 && (e.x - t.x) * (e.x - g.cx) + (e.z - t.z) * (e.z - g.cz) > 0) inp.mz = 0;
     }
     // 回復(ひまな時)
     if (e.hp + e.sh < 45 && d > 18) this.healNow();

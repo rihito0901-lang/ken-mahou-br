@@ -15,6 +15,7 @@ import { initPilot, giveItem, onDealt, onKill, pilotTick } from "./pilot.js";
 import { BotBrain } from "./bot.js";
 
 const WALL_ZONES = new Set(["fortress", "requiem", "ewall", "maiden"]);
+function angDiffS(a, b) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return d; }
 export class Sim {
   constructor(world, seed, roster) {
     this.w = world; this.seed = seed;
@@ -846,20 +847,27 @@ export class Sim {
         for (let k = 1; k <= 3; k++) this.later(k, () => this.damage(t, this.wdmg(e, 0.3 * c.k), e, { noKb: true }));
       }
     } else if (c.id === "suiryu") {
-      c.acc += dt;
-      if (c.acc >= 0.2) {
-        c.acc -= 0.2;
-        const ts = this.foes(e, 22).filter((t) => this.w.sight(e.x, e.y + 1.4, e.z, t.x, t.y + 1, t.z));
-        for (const t of ts) {
-          const last = c.hits.get(t.id) || -9;
-          if (this.t - last < 0.8) continue;
-          c.hits.set(t.id, this.t);
-          this.damage(t, this.wdmg(e, 0.5 * c.k), e, { kb: 3 });
-          this.emit("dragon", { e: e.id, v: t.id });
-          for (const q of this.ents) if (q !== t && q.team !== e.team && this.alive(q) && Math.hypot(q.x - t.x, q.z - t.z) < 3) this.damage(q, this.wdmg(e, 0.2), e, { noKb: true });
-        }
+      // マイクラ版 jobs.js suiryuPilot: 6秒間 水の龍になって見ている方へ飛ぶ(秒速17・上下は少しだけ・壁は抜けない)。
+      // 龍の頭(1.2m前)に触れた敵を斬る(同じ敵へは0.8秒ごと 武器×0.6・水しぶきで まわり2.5mにも×0.25)。その間は無敵。終わると5秒 受けるダメージ半分
+      let yaw = e.yaw, py = -Math.sin(e.pitch || 0);
+      if (e.bot) { // Botは 近くの敵(14m)へ うねりながら向かう(マイクラ版のBotと同じ)
+        const tg = this.foes(e, 14).sort((a2, b2) => (c.hits.get(a2.id) ?? -99) - (c.hits.get(b2.id) ?? -99))[0];
+        c.dir = c.dir ?? yaw;
+        if (tg) c.dir += angDiffS(c.dir, Math.atan2(tg.x - e.x, tg.z - e.z)) * Math.min(1, dt * 5);
+        yaw = c.dir; py = tg ? Math.max(-0.45, Math.min(0.45, (tg.y - e.y) / 6)) : 0; e.yaw = yaw;
       }
-      if (c.t <= 0) e.buffs.guard = { t: 5 };
+      const vy = Math.max(-0.45, Math.min(0.45, py)), sp = 17, hz = Math.sqrt(1 - vy * vy);
+      e.vx = Math.sin(yaw) * sp * hz; e.vz = Math.cos(yaw) * sp * hz; e.dashVy = vy * sp + 0.8; e.dash = 0.1; e.onG = false;
+      const hx = e.x + Math.sin(yaw) * 1.2, hz2 = e.z + Math.cos(yaw) * 1.2, hy = e.y + 1.0;
+      for (const t of this.ents) {
+        if (t.team === e.team || !this.alive(t) || Math.hypot(t.x - hx, t.z - hz2) > 2.0 || Math.abs(t.y + 1 - hy) > 2.0) continue;
+        if (this.t - (c.hits.get(t.id) ?? -99) < 0.8) continue;
+        c.hits.set(t.id, this.t);
+        this.damage(t, this.wdmg(e, 0.6 * c.k), e, { kb: 3 });
+        this.emit("dragon", { e: e.id, v: t.id });
+        for (const q of this.ents) if (q !== t && q.team !== e.team && this.alive(q) && Math.hypot(q.x - t.x, q.z - t.z) < 2.5) this.damage(q, this.wdmg(e, 0.25), e, { noKb: true }); // 水しぶき
+      }
+      if (c.t <= 0) { e.buffs.guard = { t: 5 }; e.dash = 0; e.gravK = 0.15; e.gravT = 2.5; } // 空中で終わっても すぐには落ちない
     } else if (c.id === "divine") {
       c.acc += dt;
       if (c.t > 1.5 && c.acc >= 0.15) {

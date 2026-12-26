@@ -34,7 +34,7 @@ export const JOBS = {
     tech: { id: "iai", name: "連続居合切り", cost: 20, ct: 7, desc: "0.5秒ためて前を何度も切る(6/8/10回)" },
     s1: { id: "kasumi", name: "風遁:霞隠", cost: 30, ct: 14, desc: "3秒 姿を消して速くなる。重なった敵を回転斬り" },
     s2: { id: "goka", name: "火遁:豪火球", cost: 45, ct: 16, desc: "大きな火の玉。爆発(半径4)で燃える" },
-    ult: { id: "suiryu", name: "水遁:水龍斬舞", charge: 140, desc: "6秒 水の龍が近くの敵を貫き続ける。その間 無敵" },
+    ult: { id: "suiryu", name: "水遁:水龍斬舞", charge: 140, desc: "6秒間 水の龍になって見ている方へ飛ぶ。龍の頭に触れた敵を斬る(0.8秒ごと×0.6・水しぶき)。その間 無敵。終わると5秒 受けるダメージ半分" },
     trait: { id: "migawari", name: "身代わりの術", desc: "攻撃を無効にして後ろへ跳ぶ(再使用 30/25/20秒)" },
   },
   archer: {
