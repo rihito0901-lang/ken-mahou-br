@@ -468,6 +468,27 @@ class App {
   }
 }
 function alertBox(s) { const n = $("netNote"); if (n) n.textContent = s; }
+// スクロールできる画面のボタン: 指をすべらせた(スクロールした)時は押さない。指をはなした時に、動いていなければ押す
+{
+  const AREA = "#lobby, #jobsel, #bagP, #shop, #result, #setP, #pracP, #dbox, #safeAdj";
+  let st = null;
+  document.addEventListener("pointerdown", (e) => {
+    if (e.__tap) return;
+    const t = e.target;
+    if (!t.closest || !t.closest(AREA) || t.closest("input, textarea, select")) return;
+    if (e.pointerType === "mouse") return; // マウスはそのまま
+    e.stopImmediatePropagation();
+    st = { id: e.pointerId, x: e.clientX, y: e.clientY, t, type: e.pointerType };
+  }, true);
+  document.addEventListener("pointermove", (e) => { if (st && e.pointerId === st.id && Math.hypot(e.clientX - st.x, e.clientY - st.y) > 10) st = null; }, true);
+  document.addEventListener("pointercancel", (e) => { if (st && e.pointerId === st.id) st = null; }, true);
+  document.addEventListener("pointerup", (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const s0 = st; st = null;
+    const ev = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, clientX: s0.x, clientY: s0.y, pointerId: s0.id, pointerType: s0.type, isPrimary: true });
+    ev.__tap = true; s0.t.dispatchEvent(ev);
+  }, true);
+}
 // 画面の範囲(初めての時は合わせる画面を出す)
 const safeDone = loadSafe();
 // 体の形の作り置きを読む(無くても動く。その時はその場で計算)
