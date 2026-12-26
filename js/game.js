@@ -699,7 +699,7 @@ export class Game {
     // 向き: 動いている時はカメラの向き
     if (e.act === "bow" || this.charging || this.atkHold || e.lock > 0) { /* aimMe で決めた向き */ }
     inp.yaw = this.camYaw;
-    inp.pitch = JOBS[e.job].atk.kind === "melee" && !e.useBow ? clamp(this.camPitch, -0.6, 0.6) : this.camPitch; // 見ている上下の向き(豪火球など ためてから撃つ技が 見ている方へ飛ぶように)
+    inp.pitch = this.camPitch; // 見ている上下の向き(豪火球など ためてから撃つ技が 見ている方へ飛ぶように)
     if (this.charging) { this.charge += dt / (e.useBow && canVbow(e) ? 1 : JOBS[e.job].atk.draw || 1) * (this.instinctT > 0 || e.buffs?.instinct ? 2 : 1); if (this.charge > 0.1) { e.act = "bow"; e.actT = Math.min(0.99, this.charge); } }
     if (this.atkHold && JOBS[e.job].atk.kind !== "bow") this.doAttack();
     if (this.mode === "client") this.clientUpdate(dt);
