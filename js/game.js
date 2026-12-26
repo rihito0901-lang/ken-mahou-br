@@ -176,7 +176,7 @@ export class Game {
         $("joy").classList.add("on");
         this.joyMove(ev.clientX, ev.clientY);
       }
-      else if (!this.look) this.look = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      else if (right) this.look = { id: ev.pointerId, x: ev.clientX, y: ev.clientY }; // 前の指が残っていても新しい指で動かせるように
       try { cv.setPointerCapture(ev.pointerId); } catch {}
     });
     // iPhoneの長押しメニュー(コピーなど)・虫めがねを出さない: 画面とボタンでは押した時のふつうの動きを止める
@@ -193,6 +193,7 @@ export class Game {
       if (this.look && ev.pointerId === this.look.id) this.look = null;
     };
     on(cv, "pointerup", up); on(cv, "pointercancel", up);
+    on(window, "pointerup", up); on(window, "pointercancel", up); // 画面の外やボタンの上で指をはなしても、つかんだままにならないように
     on(window, "keydown", (ev) => {
       if (ev.target.tagName === "INPUT") return;
       const k = ev.key.toLowerCase();
@@ -1564,7 +1565,7 @@ export class Game {
     if (e.carry) { let best = null, bd = 1e9; (this.w.altars || []).forEach((a, i) => { if (this.sim.altarUsed?.[i]) return; const d = Math.hypot(a.x - e.x, a.z - e.z); if (d < bd) { bd = d; best = a; } }); if (best) { const ang = Math.atan2(best.x - e.x, best.z - e.z) - this.camYaw, ar = "↑↗→↘↓↙←↖"[((Math.round(-ang / (Math.PI / 4)) % 8) + 8) % 8]; torchTxt = `<div class="r" style="color:#e0a0ff">✦ 灯火: 祭壇まで ${ar} ${Math.round(bd)}m</div>`; } }
     const deadMates = this.sim.ents.filter((m) => m.team === e.team && m !== e && (m.state === "dead" || m.state === "out") && this.sim.dboxes.some((d) => d.torch && d.torch.id === m.id || this.sim.ents.some((c) => c.carry && c.carry.id === m.id)));
     if (deadMates.length) torchTxt += `<div style="color:#e0a0ff">☠灯火: ${deadMates.map((m) => esc(m.name)).join("・")}</div>`;
-    if (e.padAir && !e.onG) torchTxt += `<div style="color:#c9a0ff">✦ もう一度ジャンプで滑空</div>`;
+    if ((e.state === "fall" || e.state === "glide") && e.state0 === "alive" && !e.chuteAuto) torchTxt += `<div style="color:#c9a0ff">✦ ジャンプで ${e.state === "fall" ? "スカイダイブ" : "パラシュート"}</div>`;
     if (sim.arena) { // 闘技場: 「R1 赤0-0青 | 買い物 あと30秒 | ◆600」
       const A = sim.arena, left2 = Math.max(0, Math.ceil(A.until - sim.t)), sc = `<b style="color:${AR_BASE[0].col}">${A.wins[0]}</b> - <b style="color:${AR_BASE[1].col}">${A.wins[1]}</b>`;
       const el = Math.floor(sim.t - A.fightT), out = Math.hypot(e.x - 400, e.z - 400) > A.ringR;

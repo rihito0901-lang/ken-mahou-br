@@ -49,7 +49,7 @@ export class Sim {
     this.supply = [];
   }
   // Botの強さはBotごとにランダム。ランクが高い人がいるほど強いBotが増える
-  botSkillFor() { const strong = Math.random() < 0.1 + (this.rankTier || 0) * 0.14; return strong ? 1.0 + Math.random() * 0.25 : 0.65 + Math.random() * 0.35; }
+  botSkillFor() { const strong = Math.random() < 0.06 + (this.rankTier || 0) * 0.1; return strong ? 0.85 + Math.random() * 0.2 : 0.45 + Math.random() * 0.3; } // v0.9.19: 弱くした(前は 強い1.0〜1.25 / ふつう0.65〜1.0)
 
   newEnt(i, r) {
     const job = r.job || JOB_IDS[i % JOB_IDS.length];

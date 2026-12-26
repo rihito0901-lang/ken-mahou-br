@@ -45,11 +45,16 @@ export class BotBrain {
     }
     if (e.state === "glide" || e.state === "fall") {
       if (this.followLead) {
-        if (lead && lead.state === "glide") {
-          // リーダーの後ろ(部隊の中の番号でずらす)
+        // Apexのように リーダーの後ろにつながって飛ぶ(マイクラ版 drop.js の「部隊の連結」)。リーダーが地面から25mより下 / 着地で分かれる
+        const hg = lead ? lead.y - this.w.floorAt(lead.x, lead.z, lead.y) : 0;
+        if (lead && (lead.state === "glide" || lead.state === "fall") && hg > 25) {
           const k = sim.ents.filter((m) => m.team === e.team && m.id < e.id && m !== lead).length + 1;
-          const fx = Math.sin(lead.yaw || 0), fz = Math.cos(lead.yaw || 0);
-          this.steer(lead.x - fx * 3 * k + fz * 1.5 * (k % 2 ? 1 : -1), lead.z - fz * 3 * k - fx * 1.5 * (k % 2 ? 1 : -1), 1);
+          const fx = Math.sin(lead.yaw || 0), fz = Math.cos(lead.yaw || 0), side = k % 2 ? 1 : -1;
+          const tx = lead.x - fx * 2.6 * k + fz * 1.6 * side, tz = lead.z - fz * 2.6 * k - fx * 1.6 * side, ty = lead.y + 0.6 * k;
+          const a2 = Math.min(1, dt * 6);
+          e.x += (tx - e.x) * a2; e.z += (tz - e.z) * a2; e.y += (ty - e.y) * a2;
+          e.vx = lead.vx; e.vz = lead.vz; e.vy = lead.vy; e.state = lead.state; e.yaw = lead.yaw; e.chuteT = lead.chuteT; e.glideAge = 0;
+          inp.mx = 0; inp.mz = 0;
           return inp;
         }
         this.followLead = false; this.splitNear(lead || e);

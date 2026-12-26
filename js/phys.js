@@ -67,7 +67,8 @@ export function move(world, e, inp, dt) {
     e.vz += (wz * sp - e.vz) * Math.min(1, dt * acc);
     e.vy -= G * dt * (e.gravK ?? 1);
     // 浮遊魔法陣で打ち上がった後: 空中でもう一度ジャンプ → エリトラが開く(滑空)
-    if (inp.jump && st === "alive" && e.padAir && !e.onG && e.padT <= 0) { e.state = "glide"; e.state0 = "alive"; e.padAir = false; }
+    if (inp.jump && st === "alive" && e.padAir && !e.onG && e.padT <= 0) { e.state = "glide"; e.state0 = "alive"; e.padAir = false; e.glideAge = 0; }
+    else if (st === "alive" && e.padAir && !e.onG && !e.bot && e.vy < 0 && e.padT <= 0) { e.state = "fall"; e.state0 = "alive"; e.padAir = false; e.glideAge = 0; e.chuteT = 0; e.chuteAuto = false; } // 上まで行ったら パラシュート(マイクラ版はゆっくり落ちる)。ジャンプでスカイダイブと切りかえ
     else if (inp.jump && st === "alive") {
       const pad = e.onG && world.pads.find((q) => Math.hypot(e.x - q.x, e.z - q.z) < 2.6 && Math.abs(e.y - q.y) < 1.5);
       if (pad) { e.vy = pad.up ? Math.sqrt(2 * G * pad.up) : 31; e.onG = false; e.padAir = true; e.padT = 0.25; } // 浮遊魔法陣: 打ち上げ
