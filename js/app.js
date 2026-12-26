@@ -10,6 +10,7 @@ import { makeRoster } from "./sim.js";
 import { Game } from "./game.js";
 import { getRoom, canPeer, newCode, peerHost, peerJoin } from "./net.js";
 import { loadBaked } from "./body.js";
+import { loadSafe, safeAdjust } from "./layout.js";
 import { buildChar, poseChar, newMats, HAIR, EYE, HAIR_NAME } from "./models.js";
 import { audioOn, sfx, music } from "./audio.js";
 
@@ -121,6 +122,8 @@ class App {
     }
     $("bHost").disabled = false;
     $("netNote").textContent = "参加できる部屋: なし(このページを開いている人が部屋を作ると出ます)";
+    $("roomBox").insertAdjacentHTML("afterbegin", `<div class="row" style="margin:8px 0 0"><span class="lbl">部屋の番号で参加</span><input type="text" id="code" maxlength="5" placeholder="例: ABCDE" style="flex:1;text-transform:uppercase"><button class="big b2" id="bJoin" style="width:auto;margin:0;padding:9px 16px">参加</button></div>`);
+    $("bJoin").addEventListener("pointerdown", () => { audioOn(); const c = $("code").value.trim().toUpperCase(); if (c.length === 5) this.join(c); else $("netNote").textContent = "番号は5文字です"; });
     this.room.onPeers(() => this.drawRooms());
     this.lobbyPresence();
     this.drawRooms();
@@ -146,7 +149,7 @@ class App {
       $("netNote").textContent = "部屋を作っています…";
       for (let k = 0; k < 3 && !this.mroom; k++) { this.matchId = newCode(); this.mroom = await peerHost(this.matchId).catch(() => null); }
     } else {
-      this.matchId = Math.random().toString(36).slice(2, 8);
+      this.matchId = newCode();
       this.mroom = await this.room.join("m-" + this.matchId).catch(() => null);
     }
     if (!this.mroom) { this.hosting = false; alertBox("部屋を作れませんでした"); return; }
@@ -171,7 +174,7 @@ class App {
   showRoom() {
     $("lmain").classList.add("hide"); $("lroom").classList.remove("hide");
     $("bStart").classList.toggle("hide", !this.hosting);
-    $("rTitle").innerHTML = (this.hosting ? "あなたの部屋" : "部屋に参加中") + (this.peerMode ? ` 番号 <b style="color:var(--gold);letter-spacing:.12em">${esc(this.matchId)}</b> <button class="big b3" id="bCopy" style="display:inline-block;width:auto;margin:0 0 0 6px;padding:5px 10px;font-size:12px">リンクをコピー</button>` : "");
+    $("rTitle").innerHTML = (this.hosting ? "あなたの部屋" : "部屋に参加中") + ` 番号 <b style="color:var(--gold);letter-spacing:.12em">${esc(String(this.matchId).toUpperCase())}</b>` + (this.peerMode ? ` <button class="big b3" id="bCopy" style="display:inline-block;width:auto;margin:0 0 0 6px;padding:5px 10px;font-size:12px">リンクをコピー</button>` : "");
     $("bCopy")?.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); const u = location.origin + location.pathname + "#" + this.matchId; navigator.clipboard?.writeText(u).then(() => { $("rNote").textContent = "リンクをコピーした: " + u; }).catch(() => { $("rNote").textContent = u; }); });
     this.roomTick();
   }
@@ -465,8 +468,10 @@ class App {
   }
 }
 function alertBox(s) { const n = $("netNote"); if (n) n.textContent = s; }
+// 画面の範囲(初めての時は合わせる画面を出す)
+const safeDone = loadSafe();
 // 体の形の作り置きを読む(無くても動く。その時はその場で計算)
 try { const r = await fetch("geo.bin?v=" + "0914"); if (r.ok) loadBaked(await r.arrayBuffer()); } catch (e) { console.warn("geo.bin", e); }
-try { new App(); } catch (err) {
+try { new App(); if (!safeDone) safeAdjust(() => window.__app?.game?.layout?.apply()); document.getElementById("bSafe")?.addEventListener("pointerdown", (ev) => { ev.stopPropagation(); safeAdjust(() => window.__app?.game?.layout?.apply()); }); } catch (err) {
   document.body.insertAdjacentHTML("beforeend", `<div style="position:fixed;inset:0;display:grid;place-items:center;padding:20px;text-align:center;background:#140f22;color:#fff">このブラウザでは3Dが動きませんでした。<br>${esc(err.message)}</div>`);
 }

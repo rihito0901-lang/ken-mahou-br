@@ -27,10 +27,11 @@ export class Layout {
     addEventListener("resize", () => this.apply());
     addEventListener("orientationchange", () => setTimeout(() => this.apply(), 300));
   }
-  k() { return Math.max(0.75, Math.min(1.5, innerHeight / 390)); }
+  box() { const h = $("hud"), cs = getComputedStyle(document.documentElement), px = (n) => parseFloat(cs.getPropertyValue(n)) || 0; const w = h && h.clientWidth || innerWidth - px("--sl") - px("--sr"), hh = h && h.clientHeight || innerHeight - px("--st") - px("--sb"); return [w, hh]; } // ボタンを置く板(画面の範囲の中)
+  k() { return Math.max(0.75, Math.min(1.5, this.box()[1] / 390)); }
   posOf(id) { return this.saved[id] || DEFAULT[id] || null; }
   apply() {
-    const W = innerWidth, H = innerHeight, k = this.k();
+    const [W, H] = this.box(), k = this.k();
     for (const id of [...Object.keys(DEFAULT), ...GROUP]) {
       const el = $(id), p = this.posOf(id);
       if (!el) continue;
@@ -52,10 +53,12 @@ export class Layout {
     m.innerHTML = `<div class="in"><h2>設定</h2>
       <button class="big" id="lyEdit">ボタン配置を変える</button>
       <button class="big b3" id="lyReset">ボタン配置を元に戻す(Apexモバイル風)</button>
+      <button class="big b3" id="lySafe">画面の範囲を合わせる</button>
       <button class="big b3" id="lyClose">閉じる</button></div>`;
     $("lyEdit").onpointerdown = (ev) => { ev.stopPropagation(); m.classList.add("hide"); this.startEdit(); };
     $("lyReset").onpointerdown = (ev) => { ev.stopPropagation(); this.saved = {}; this.save(); this.apply(); m.classList.add("hide"); };
     $("lyClose").onpointerdown = (ev) => { ev.stopPropagation(); m.classList.add("hide"); };
+    $("lySafe").onpointerdown = (ev) => { ev.stopPropagation(); m.classList.add("hide"); safeAdjust(() => this.apply()); };
   }
   startEdit() {
     this.edit = true; this.sel = null;
@@ -79,8 +82,8 @@ export class Layout {
     cover.onpointermove = (ev) => {
       if (!this.drag || ev.pointerId !== this.drag.id || !this.sel) return;
       const p = { ...this.posOf(this.sel) };
-      p.x = Math.max(0.02, Math.min(0.98, (ev.clientX - this.drag.ox) / innerWidth));
-      p.y = Math.max(0.03, Math.min(0.97, (ev.clientY - this.drag.oy) / innerHeight));
+      const hr = $("hud").getBoundingClientRect(); p.x = Math.max(0.02, Math.min(0.98, (ev.clientX - this.drag.ox - hr.left) / hr.width));
+      p.y = Math.max(0.03, Math.min(0.97, (ev.clientY - this.drag.oy - hr.top) / hr.height));
       this.saved[this.sel] = p; this.apply();
     };
     cover.onpointerup = cover.onpointercancel = () => { this.drag = null; };
@@ -101,7 +104,7 @@ export class Layout {
     this.sel = id; $(id)?.classList.add("lysel");
     if (!this.saved[id]) {
       const el = $(id), r = el.getBoundingClientRect();
-      this.saved[id] = DEFAULT[id] ? { ...DEFAULT[id] } : { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s: 1 };
+      this.saved[id] = DEFAULT[id] ? { ...DEFAULT[id] } : { x: (r.left + r.width / 2 - $("hud").getBoundingClientRect().left) / this.box()[0], y: (r.top + r.height / 2 - $("hud").getBoundingClientRect().top) / this.box()[1], s: 1 };
     }
     $("lyName").textContent = NAMES[id] || id;
   }
@@ -118,4 +121,37 @@ export class Layout {
     $("lyBar").classList.add("hide"); $("lyCover").classList.add("hide");
     this.save(); this.apply();
   }
+}
+
+// ---------- 画面の範囲(はじの余白) ----------
+// 画面のはしが切れたり、丸い角・カメラの切りかけに隠れたりしないように、ボタンや文字を置く範囲を内側へ寄せる。
+// 初めて開いた時に出す(あとから ⚙ や ロビーの「遊び方」から変えられる)。3Dの絵は画面いっぱいのまま
+const SAFE_KEY = "br_safe1";
+export function loadSafe() {
+  let v = null; try { v = JSON.parse(localStorage.getItem(SAFE_KEY) || "null"); } catch {}
+  setSafe(v || { x: 0, y: 0 });
+  return !!v;
+}
+function setSafe(v) {
+  const r = document.documentElement.style;
+  r.setProperty("--sl", v.x + "px"); r.setProperty("--sr", v.x + "px"); r.setProperty("--st", v.y + "px"); r.setProperty("--sb", v.y + "px");
+}
+export function safeAdjust(done) {
+  let v = null; try { v = JSON.parse(localStorage.getItem(SAFE_KEY) || "null"); } catch {}
+  v = v || { x: 0, y: 0 };
+  const el = document.createElement("div"); el.id = "safeAdj";
+  const mx = Math.round(Math.min(120, innerWidth * 0.12)), my = Math.round(Math.min(60, innerHeight * 0.12));
+  el.innerHTML = `<div class="fr"><i></i><i></i><i></i><i></i></div><div class="box"><h2>画面の範囲を合わせる</h2>
+    <div class="note">黄色い枠の4つの角が全部見えるように合わせてください。ボタンや文字はこの枠の中に出ます。</div>
+    <div class="row"><span>左右</span><input type="range" id="saX" min="0" max="${mx}" step="1" value="${Math.min(mx, v.x)}"></div>
+    <div class="row"><span>上下</span><input type="range" id="saY" min="0" max="${my}" step="1" value="${Math.min(my, v.y)}"></div>
+    <div class="bt"><button class="big b3" id="saReset">元に戻す</button><button class="big" id="saOk">決定</button></div></div>`;
+  document.body.appendChild(el);
+  const fr = el.querySelector(".fr"), X = el.querySelector("#saX"), Y = el.querySelector("#saY");
+  const draw = () => { v = { x: +X.value, y: +Y.value }; fr.style.left = fr.style.right = v.x + "px"; fr.style.top = fr.style.bottom = v.y + "px"; setSafe(v); };
+  X.oninput = Y.oninput = draw;
+  el.addEventListener("pointerdown", (ev) => ev.stopPropagation());
+  el.querySelector("#saReset").onclick = () => { X.value = 0; Y.value = 0; draw(); };
+  el.querySelector("#saOk").onclick = () => { try { localStorage.setItem(SAFE_KEY, JSON.stringify(v)); } catch {} el.remove(); done?.(); };
+  draw();
 }
